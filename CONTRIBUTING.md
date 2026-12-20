@@ -22,11 +22,17 @@ For a bug report, include the version or commit, the steps to reproduce, and wha
 
 ## Check your change locally
 
-Use Rust 1.88 or later. From the repository root, run:
+The Rust checks below use the same toolchain as CI: Rust 1.88.0 with `rustfmt`. With `rustup` installed, run these commands from the repository root:
 
 ```sh
+rustup toolchain install 1.88.0 --profile minimal --component rustfmt
 cargo +1.88.0 fmt --check
 cargo +1.88.0 test --locked
+```
+
+For browser-viewer changes, install Node.js 22 or later and run:
+
+```sh
 node --test tests/browser-viewer.test.mjs
 ```
 
