@@ -6,6 +6,14 @@ Agent Computer is planned as a standalone, self-hosted workspace built in Rust. 
 
 **Status:** Early Linux developer preview. The local Linux lifecycle, bounded guest command CLI, and workspace-bound stdio MCP adapter are implemented. Desktop access and a published release are not ready.
 
+## See the browser handoff
+
+Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
+
+![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
+
+*Desktop capture from the browser viewer with a sample report and a local test workspace.*
+
 ## Try the lifecycle from source
 
 On Linux with Rust 1.88 or later and working **rootless Podman** (the default):
