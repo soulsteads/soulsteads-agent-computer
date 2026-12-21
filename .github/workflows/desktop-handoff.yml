@@ -48,8 +48,8 @@ jobs:
             rm -rf "$scratch"
           }
           trap cleanup EXIT
-          podman pull docker.io/library/debian:trixie-slim
-          base=$(podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/debian:trixie-slim)
+          podman pull docker.io/library/debian:bookworm-slim
+          base=$(podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/debian:bookworm-slim)
           cat > "$scratch/Containerfile" <<EOF
           FROM $base
           RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -119,6 +119,14 @@ jobs:
           else
             echo "Nested user/PID/network namespace probe was denied or unavailable."
           fi
+          podman exec --user=1000:1000 "soulsteads-ac-$workspace" /bin/sh -c '
+            for f in memory.events pids.events; do
+              if test -r "/sys/fs/cgroup/$f"; then
+                printf "%s\n" "$f"
+                cat "/sys/fs/cgroup/$f"
+              fi
+            done
+          ' || true
           probe headless
           probe headed /usr/bin/xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp -noreset'
           exit 1

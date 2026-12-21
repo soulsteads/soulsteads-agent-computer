@@ -279,21 +279,14 @@ impl Browser {
                 .map_err(|_| "Chromium's input pipe closed")?;
             loop {
                 let mut frame = Vec::new();
-                let count = (&mut self.output)
+                (&mut self.output)
                     .take(MAX_FRAME + 1)
                     .read_until(0, &mut frame)
                     .await
                     .map_err(|_| "could not read Chromium output")?;
-                if count == 0 || frame.pop() != Some(0) {
-                    return Err("Chromium stopped or returned an oversized frame");
-                }
-                if count as u64 > MAX_FRAME {
-                    return Err("Chromium returned an oversized frame");
-                }
-                let msg: Value =
-                    serde_json::from_slice(&frame).map_err(|_| "invalid Chromium response")?;
+                let msg = decode_frame(&frame)?;
                 if msg.get("id").and_then(Value::as_u64) == Some(id) {
-                    return Ok(msg);
+                    return Ok::<_, &'static str>(msg);
                 }
             }
         })
@@ -495,4 +488,47 @@ fn summarize(tree: &Value) -> Vec<Value> {
             json!({"role":bounded("role"),"name":bounded("name")})
         })
         .collect()
+}
+
+fn decode_frame(frame: &[u8]) -> std::result::Result<Value, &'static str> {
+    if frame.is_empty() {
+        return Err(
+            "Chromium closed its private DevTools pipe before replying; check guest browser startup",
+        );
+    }
+    if frame.len() as u64 > MAX_FRAME {
+        return Err("Chromium returned an oversized DevTools frame");
+    }
+    let payload = frame
+        .strip_suffix(&[0])
+        .ok_or("Chromium closed its private DevTools pipe during a response")?;
+    serde_json::from_slice(payload).map_err(|_| "invalid Chromium response")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn devtools_distinguishes_eof_partial_frame_and_size_limit() {
+        assert_eq!(
+            decode_frame(&[]),
+            Err(
+                "Chromium closed its private DevTools pipe before replying; check guest browser startup"
+            )
+        );
+        assert_eq!(
+            decode_frame(br#"{"id":1"#),
+            Err("Chromium closed its private DevTools pipe during a response")
+        );
+        assert_eq!(
+            decode_frame(&vec![b'a'; MAX_FRAME as usize + 1]),
+            Err("Chromium returned an oversized DevTools frame")
+        );
+        assert_eq!(
+            decode_frame(b"not json\0"),
+            Err("invalid Chromium response")
+        );
+        assert_eq!(decode_frame(b"{\"id\":1}\0"), Ok(json!({"id":1})));
+    }
 }
