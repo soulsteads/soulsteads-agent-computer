@@ -121,3 +121,48 @@ session: don’t give the agent another way to access the same workspace or
 profile during handoff. The viewer ends when that MCP session ends; use a
 fresh key-file path for the next launch. Docker and KVM viewer support are
 not included in this first slice.
+
+### Watch and control the full guest desktop
+
+Desktop viewing is an opt-in source preview for a local, rootless Linux
+Podman workspace. It is not the host's desktop. In the pinned workspace
+image, provide Chromium plus Xvfb, xauth, Openbox, xdotool, and ImageMagick
+(`chromium xvfb xauth openbox xdotool imagemagick` on Debian-family images).
+Use the guest image's normal package tooling during image preparation, not
+during a live Agent Computer session.
+
+```bash
+agent-computer mcp example --allow-browser --allow-desktop \
+  --browser-web /path/to/private-dir/display.key
+```
+
+The agent can call `desktop_open` (no arguments) or its existing
+`browser_open` tool. Both use the same private 1024×768 virtual display.
+`desktop_screenshot` returns a PNG; `desktop_click`, `desktop_type`,
+`desktop_press_key`, and `desktop_scroll` operate on the guest's current
+desktop focus. These are a bounded desktop input surface, not system-wide
+hotkeys, clipboard, drag and drop, or a shell tool.
+
+Use **Desktop** to watch the full guest screen or **Browser** to watch the
+agent's selected managed Chromium tab. Chromium runs visibly inside that
+desktop when this option is active, so the same document and tabs are not
+recreated at handoff. Clicking a native tab or another window in Desktop
+does not select a different managed tab in the Browser panel. The agent
+still selects its managed tab explicitly with `browser_tab_select`.
+
+Select **Take control** to enable input on the selected surface. Both sets
+of agent input tools wait while an operator is in control. Select
+**Return to agent** before switching surfaces to take control there. If
+you close or reload the viewer while controlling it, the agent stays
+paused; reconnect, select that view, take control again, and then return
+control explicitly. Already-completed input is not undone.
+
+The same loopback-only URL and private host key protect both views. The
+guest X display uses a private authorization file and no TCP listener.
+There is no public VNC port, host display sharing, network enablement,
+or `guest_run` grant. As with browser viewing, use one connection for the
+assigned workspace and a trusted guest image; do not run a parallel
+shell-enabled session if you need exclusive operator control. Desktop
+viewing is not available with Docker or KVM in this preview. The virtual
+display ends with its owning MCP connection, while the Chromium profile
+and workspace files remain on disk.

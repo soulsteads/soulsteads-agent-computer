@@ -10,7 +10,7 @@
 <body>
 <main>
   <header>
-    <div><p class="brand">SOULSTEADS / AGENT COMPUTER</p><h1>Browser</h1></div>
+    <div><p class="brand">SOULSTEADS / AGENT COMPUTER</p><h1 id="surface-heading">Browser</h1></div>
     <span id="mode">Disconnected</span>
   </header>
   <p id="help">Watch the agent’s Chromium session or take over the active page.</p>
@@ -19,7 +19,11 @@
     <input id="secret" type="password" required maxlength="64" autocomplete="off" spellcheck="false">
     <button type="submit">Connect</button>
   </form>
-  <section id="viewer" hidden aria-label="Workspace browser">
+  <section id="viewer" hidden aria-label="Workspace view">
+    <nav id="surfaces" hidden aria-label="Workspace surfaces">
+      <button id="show-browser" type="button" aria-pressed="true">Browser</button>
+      <button id="show-desktop" type="button" aria-pressed="false">Desktop</button>
+    </nav>
     <div class="toolbar">
       <button id="take" type="button" disabled>Take control</button>
       <button id="return" type="button" disabled>Return to agent</button>

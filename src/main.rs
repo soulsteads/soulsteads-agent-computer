@@ -3,6 +3,7 @@ mod browser;
 mod browser_session;
 #[cfg(target_os = "linux")]
 mod browser_web;
+mod desktop;
 mod job_receipt;
 mod mcp;
 mod microvm;
@@ -33,7 +34,7 @@ Usage (prefix a command with --runtime docker to use rootless Docker):
   agent-computer exec <workspace> -- <command> [args...]
   agent-computer job run <receipt-dir> <workspace> <job-id> -- <command> [args...]
   agent-computer job status <receipt-dir> <workspace> <job-id>
-  agent-computer mcp <workspace> [--allow-exec] [--allow-browser] [--browser-web <new-key-file>] [--read-artifact <filename>] [--read-job <receipt-dir> <job-id>]
+  agent-computer mcp <workspace> [--allow-exec] [--allow-browser] [--browser-web <new-key-file>] [--allow-desktop] [--read-artifact <filename>] [--read-job <receipt-dir> <job-id>]
   agent-computer artifact read <workspace> <filename>
   agent-computer artifact export <workspace> <filename> > local-file
   agent-computer artifact import <workspace> <filename> [--binary] < local-file
@@ -395,6 +396,7 @@ fn run(args: &[String]) -> Result<u8> {
         ["mcp", id, flags @ ..] => {
             let mut allow_exec = false;
             let mut allow_browser = false;
+            let mut allow_desktop = false;
             let mut browser_web = None;
             let mut artifact = None;
             let mut read_job = None;
@@ -403,6 +405,7 @@ fn run(args: &[String]) -> Result<u8> {
                 match flag {
                     "--allow-exec" if !allow_exec => allow_exec = true,
                     "--allow-browser" if !allow_browser => allow_browser = true,
+                    "--allow-desktop" if !allow_desktop => allow_desktop = true,
                     "--browser-web" if browser_web.is_none() => {
                         browser_web = Some(
                             flags
@@ -426,6 +429,9 @@ fn run(args: &[String]) -> Result<u8> {
                     }
                     _ => return Err("invalid or repeated MCP option; see --help".into()),
                 }
+            }
+            if allow_desktop && browser_web.is_none() {
+                return Err("--allow-desktop requires the private --browser-web viewer".into());
             }
             if browser_web.is_some()
                 && (!cfg!(target_os = "linux")
@@ -452,6 +458,7 @@ fn run(args: &[String]) -> Result<u8> {
                 artifact,
                 receipt,
                 browser_web,
+                allow_desktop,
             )?;
         }
         ["artifact", "import", id, name] | ["artifact", "import", id, name, "--binary"] => {

@@ -1,0 +1,67 @@
+name: Guest desktop handoff
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-handoff.yml'
+      - 'src/**'
+      - 'tests/desktop-handoff.py'
+      - 'tests/fixtures/browser-report.html'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rootless-desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - name: Cache locked Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: computer-desktop-debug-1.88.0
+          cache-bin: 'false'
+          cache-workspace-crates: 'false'
+          save-if: false
+      - run: cargo +1.88.0 build --locked
+      - name: Prepare rootless Podman and visual checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman python3-pil
+          target/debug/agent-computer doctor
+      - name: Qualify desktop takeover and same-browser handback
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          workspace="ci-desktop-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          image=localhost.localdomain/agent-computer-desktop-ci
+          cleanup() {
+            podman rm -f "soulsteads-ac-$workspace" >/dev/null 2>&1 || true
+            podman volume rm "soulsteads-ac-$workspace-data" >/dev/null 2>&1 || true
+            rm -rf "$scratch"
+          }
+          trap cleanup EXIT
+          podman pull docker.io/library/debian:trixie-slim
+          base=$(podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/debian:trixie-slim)
+          cat > "$scratch/Containerfile" <<EOF
+          FROM $base
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+            chromium imagemagick openbox xauth xdotool xvfb fonts-dejavu-core \
+            && rm -rf /var/lib/apt/lists/*
+          EOF
+          podman build --pull=never -t "$image:fixture" "$scratch"
+          digest=$(podman image inspect --format '{{.Digest}}' "$image:fixture")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          pin="$image@$digest"
+          podman image exists "$pin"
+          target/debug/agent-computer init "$workspace" "$pin"
+          target/debug/agent-computer start "$workspace"
+          target/debug/agent-computer artifact import "$workspace" report.html < tests/fixtures/browser-report.html
+          test "$(podman inspect --format '{{.HostConfig.NetworkMode}}' "soulsteads-ac-$workspace")" = none
+          timeout 120s /usr/bin/python3 tests/desktop-handoff.py target/debug/agent-computer "$workspace"

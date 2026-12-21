@@ -35,7 +35,12 @@ pub(super) struct Browser {
 }
 
 impl Browser {
-    pub(super) async fn open(workspace: &Target, profile: &str, file: &str) -> Result<Self> {
+    pub(super) async fn open(
+        workspace: &Target,
+        profile: &str,
+        file: &str,
+        display: Option<&crate::desktop::Display>,
+    ) -> Result<Self> {
         let profile = workspace.profile(profile)?;
         workspace.page(file)?;
         let w = workspace.clone();
@@ -48,13 +53,34 @@ impl Browser {
         if matches!(workspace, Target::Container(_)) {
             command.arg("/bin/sh");
         }
+        command.args([
+            "-c",
+            r#"exec "$@" 3<&0 4>&1 1>&2"#,
+            "agent-computer-browser",
+        ]);
+        if let Some(display) = display {
+            command
+                .args([
+                    "/usr/bin/env",
+                    "-i",
+                    "PATH=/usr/bin:/bin",
+                    "HOME=/workspace",
+                    "LANG=C.UTF-8",
+                ])
+                .args(display.environment());
+        }
+        command.arg(browser::CHROMIUM);
+        if display.is_some() {
+            command.args([
+                "--ozone-platform=x11",
+                "--window-size=1024,768",
+                "--no-default-browser-check",
+            ]);
+        } else {
+            command.arg("--headless");
+        }
         let mut child = command
             .args([
-                "-c",
-                r#"exec "$@" 3<&0 4>&1 1>&2"#,
-                "agent-computer-browser",
-                browser::CHROMIUM,
-                "--headless",
                 "--no-first-run",
                 "--remote-debugging-pipe",
                 &profile,

@@ -5,9 +5,9 @@ import vm from "node:vm";
 
 const source = fs.readFileSync(process.argv[2] ?? new URL("../src/web/browser.js", import.meta.url), "utf8");
 const reply = (status, body) => ({status, ok: status >= 200 && status < 300, json: async () => body});
-const frame = (epoch = null) => reply(200, {manual: epoch !== null, epoch, tab: 1, png: "iVBORw0KGgoAAAA="});
+const frame = (epoch = null, desktop = false) => reply(200, {manual: epoch !== null, epoch, tab: 1, desktop, png: "iVBORw0KGgoAAAA="});
 
-async function viewer() {
+async function viewer({desktop = false} = {}) {
   const elements = new Map();
   const pending = [];
   const sent = [];
@@ -35,16 +35,16 @@ async function viewer() {
   });
   const queue = (op, response) => pending.push([op, () => response]);
   $("secret").value = "test-key";
-  queue("frame", frame());
+  queue("frame", frame(null, desktop));
   await $("connect").events.submit(event);
   queue("take", reply(200, {epoch: 1}));
-  queue("frame", frame(1));
+  queue("frame", frame(1, desktop));
   await $("take").onclick();
   assert.equal($("mode").textContent, "You’re in control");
   const typeCalls = () => sent.filter(x => x.op === "type");
   const submit = () => $("input").events.submit(event);
   $("typed").value = "takeover draft";
-  return {$, queue, typeCalls, submit};
+  return {$, queue, typeCalls, submit, sent};
 }
 
 test("busy refusal preserves the draft and does not resend", async () => {
@@ -101,4 +101,24 @@ test("normal acknowledgement clears the submitted draft", async () => {
   assert.equal(v.$("typed").value, "");
   assert.equal(v.$("status").textContent, "");
   assert.equal(v.typeCalls().length, 1);
+});
+
+
+test("operator hands the browser back explicitly before switching to desktop", async () => {
+  const v = await viewer({desktop: true});
+  const before = v.sent.length;
+  await v.$("show-desktop").onclick();
+  assert.equal(v.sent.length, before);
+  v.queue("return", reply(200, {manual: false}));
+  v.queue("frame", frame(null, true));
+  await v.$("return").onclick();
+  assert.equal(v.sent.at(-2).surface, "browser");
+  v.queue("frame", frame(null, true));
+  await v.$("show-desktop").onclick();
+  assert.equal(v.sent.at(-1).surface, "desktop");
+  v.queue("take", reply(200, {epoch: 2}));
+  v.queue("frame", frame(2, true));
+  await v.$("take").onclick();
+  assert.equal(v.sent.at(-2).surface, "desktop");
+  assert.equal(v.$("mode").textContent, "You’re in control");
 });
