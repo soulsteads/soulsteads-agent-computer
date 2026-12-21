@@ -1,18 +1,30 @@
 # Soulsteads Agent Computer
 
-**Give each agent a workspace that keeps its files when the session ends.**
+**Give your agent a place to work that outlasts the chat.**
 
-Hand an agent a CSV, let it build a report, then come back later and open the saved result without rerunning the job. With the browser preview, you can watch the page the agent is using, take over, and hand back the same tab.
+An agent can do useful work in one session and still leave you asking, “Where did it put the report?” Agent Computer gives it a dedicated Linux workspace for inputs, drafts, and finished files. The workspace survives a container stop, so a new session can pick up the files without starting over. You can retrieve work yourself or open a local browser preview to see the same page the agent is using.
 
-## What you can do
+## What you can do with it
 
-- **Pick up where the work stopped.** Files stay in the workspace when its container stops. A new session can retrieve a saved result. The browser profile persists, but live tabs belong to the current connection.
-- **Give access one capability at a time.** Use the CLI or connect an MCP client to one workspace. Status is available by default; command or browser access requires an explicit grant.
-- **Watch or take over from your browser.** The local Podman viewer shows the active page, takes clicks and text, and pauses the agent’s browser tools until you return control. It is not a full desktop and does not browse public websites.
+### Pick up a report tomorrow
+
+Give an agent a CSV and ask it to save a short report alongside it. Stop the workspace when you’re done. Tomorrow, restart it and open the saved report or ask a new session to revise it. You don’t need the original chat to get the file back. The workspace keeps the files, not the agent’s memory of the conversation.
+
+### Check the same page your agent sees
+
+Ask the agent to open a saved HTML report and check its layout. In the local Podman browser preview, you can watch the active page, take control to click through it yourself, and hand the same tab back so the agent can continue. This is for pages stored in the workspace, not browsing public websites or sharing a full desktop.
+
+### Hand off a result without handing over the whole computer
+
+Say a second agent needs to review just the report. Connect it to that workspace with permission to read that named file, without giving it command access. Workspace status is available by default; running commands, using the browser, and reading saved results are separate permissions.
+
+## Where it fits
+
+Use Agent Computer alongside an agent you already run. You can operate workspaces from the command line or connect an MCP-capable agent. No Soulsteads harness or companion service is required. It’s a preview for trusted local use, not a shared hosting service for untrusted agents.
 
 ## Try the lifecycle from source
 
-Start with the [rootless Podman quickstart](docs/workspace-guide.md#try-the-lifecycle-from-source). This is an early Linux preview, with no published installer. Docker is an alternative. The optional KVM microVM preview needs a compatible Linux host and an operator-prepared guest. No Soulsteads companion service is required.
+Start with the [rootless Podman quickstart](docs/workspace-guide.md#try-the-lifecycle-from-source). This is an early Linux preview, with no published installer. Docker is an alternative. The optional KVM microVM preview needs a compatible Linux host and an operator-prepared guest.
 
 ## Guides
 
