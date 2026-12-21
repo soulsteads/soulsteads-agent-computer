@@ -64,4 +64,53 @@ jobs:
           target/debug/agent-computer start "$workspace"
           target/debug/agent-computer artifact import "$workspace" report.html < tests/fixtures/browser-report.html
           test "$(podman inspect --format '{{.HostConfig.NetworkMode}}' "soulsteads-ac-$workspace")" = none
-          timeout 120s /usr/bin/python3 tests/desktop-handoff.py target/debug/agent-computer "$workspace"
+          if timeout 120s /usr/bin/python3 tests/desktop-handoff.py target/debug/agent-computer "$workspace"; then
+            exit 0
+          fi
+
+          # Diagnostic only: use the same disposable no-network guest and
+          # sandbox, with separate empty profiles. Probe DevTools before page
+          # navigation and keep private pipe bytes out of workflow logs.
+          probe() {
+            local mode=$1
+            shift
+            local code=0
+            (
+              printf '{"id":1,"method":"Browser.getVersion"}\0'
+              sleep 5
+            ) | timeout 18s podman exec -i --user=1000:1000 --workdir=/workspace "soulsteads-ac-$workspace" \
+              /usr/bin/env -i PATH=/usr/bin:/bin HOME=/workspace LANG=C.UTF-8 \
+              "$@" /bin/sh -c 'kind=$1; shift; if [ "$kind" = headless ]; then set -- --headless "$@"; fi; exec /usr/bin/chromium "$@" 3<&0 4>&1 1>&2' \
+              ac-ci-diagnostic "$mode" --no-first-run --remote-debugging-pipe \
+              "--user-data-dir=/workspace/ac-ci-diagnostic-$mode" about:blank \
+              >"$scratch/$mode.pipe" 2>"$scratch/$mode.stderr" || code=$?
+            printf '%s browser probe: exit %s\n' "$mode" "$code"
+            /usr/bin/python3 - "$scratch/$mode.pipe" "$scratch/$mode.stderr" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+
+          def limited(path):
+              with pathlib.Path(path).open("rb") as stream:
+                  return stream.read(16384)
+
+          success = False
+          for frame in limited(sys.argv[1]).split(b"\0"):
+              try:
+                  doc = json.loads(frame)
+                  success |= doc.get("id") == 1 and "result" in doc
+              except (ValueError, TypeError, AttributeError):
+                  pass
+          print("DevTools startup reply:", success)
+          useful = re.compile(r"sandbox|namespace|seccomp|zygote|display|x11|dbus|cannot|fatal|permission|denied|failed|error", re.I)
+          lines = limited(sys.argv[2]).decode("utf-8", "replace").splitlines()
+          for line in [line for line in lines if useful.search(line)][:12]:
+              safe = re.sub(r"[^ -~]", " ", line)
+              safe = re.sub(r"/workspace/ac-ci-diagnostic-[a-z]+", "<test-profile>", safe)
+              print("Chromium diagnostic:", safe[:280])
+          PY
+          }
+          probe headless
+          probe headed /usr/bin/xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp -noreset'
+          exit 1
