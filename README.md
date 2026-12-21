@@ -12,7 +12,7 @@ Give an agent a CSV and ask it to save a short report alongside it. Stop the wor
 
 ### Check the same page your agent sees
 
-Ask the agent to open a saved HTML report and check its layout. In the local Podman browser preview, you can watch the active page, take control to click through it yourself, and hand the same tab back so the agent can continue. This is for pages stored in the workspace, not browsing public websites or sharing a full desktop.
+Ask the agent to open a saved HTML report and check its layout. In the local Podman browser preview, you can watch the active page, take control to click through it yourself, and hand the same tab back so the agent can continue. The preview opens local workspace pages and mirrors the active page.
 
 ### Hand off a result without handing over the whole computer
 
@@ -20,11 +20,27 @@ Say a second agent needs to review just the report. Connect it to that workspace
 
 ## Where it fits
 
-Use Agent Computer alongside an agent you already run. You can operate workspaces from the command line or connect an MCP-capable agent. No Soulsteads harness or companion service is required. It’s a preview for trusted local use, not a shared hosting service for untrusted agents.
+Use Agent Computer alongside an agent you already run. You can operate workspaces from the command line or connect an MCP-capable agent. No Soulsteads harness or companion service is required. Use this preview with trusted local agents and operators.
+
+**Status:** Early Linux developer preview. The local Linux lifecycle, bounded guest command CLI, and workspace-bound stdio MCP adapter are implemented. Full desktop access is still in development.
+
+## Install the CLI
+
+[Choose a native archive or Debian package](packaging/README.md) for your host. The CLI is built for Linux and macOS on x86-64 and ARM64. Running a workspace requires a Linux host with a supported rootless engine. The installer leaves your engine and workspace settings alone.
+
+The [versioned installer](install.sh) accepts an exact release tag or a local bundle for offline use. See [release verification and Homebrew](packaging/README.md#homebrew) and the [changelog](CHANGELOG.md).
+
+## See the browser handoff
+
+Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
+
+![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
+
+*Desktop capture from the browser viewer with a sample report and a local test workspace.*
 
 ## Try the lifecycle from source
 
-Start with the [rootless Podman quickstart](docs/workspace-guide.md#try-the-lifecycle-from-source). This is an early Linux preview, with no published installer. Docker is an alternative. The optional KVM microVM preview needs a compatible Linux host and an operator-prepared guest.
+Start with the [rootless Podman quickstart](docs/workspace-guide.md#try-the-lifecycle-from-source). The quickstart uses a Linux host. Docker is an alternative. The optional KVM microVM preview needs a compatible Linux host and an operator-prepared guest.
 
 ## Guides
 

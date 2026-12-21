@@ -2,6 +2,15 @@
 
 [Back to the project overview](../README.md)
 
+## Install a released CLI
+
+The [versioned root installer](../install.sh) accepts an exact tag or a local release bundle.
+[Agent Computer v0.2.0](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.2.0)
+provides native Linux and macOS archives and Linux Debian packages. Follow the
+[packaging guide](../packaging/README.md) to choose and verify your download or
+use Homebrew. Running a workspace requires a Linux host with a supported
+rootless engine. The native macOS CLI does not provision that host.
+
 ## Try the lifecycle from source
 
 On Linux with Rust 1.88 or later and working **rootless Podman** (the default):
@@ -22,8 +31,6 @@ target/debug/agent-computer stop example
 
 For trusted shell-enabled agents, see the [Agent Computer skill](../skills/agent-computer/SKILL.md). For the versioned Bash installer and Homebrew formula workflow, see [packaging](../packaging/README.md). A native Mac binary alone cannot run Linux workspaces.
 
-The planned install paths are Homebrew and one root-level `install.sh`. Neither is available yet.
-
 See the [roadmap](../ROADMAP.md) for what to build first and how to tell when it works.
 
 ## Use Docker instead
@@ -32,7 +39,7 @@ Use [rootless Docker Engine](https://docs.docker.com/engine/security/rootless/ti
 
 ## Try a KVM microVM
 
-On Linux x86-64, try the optional [KVM microVM preview](../docs/microvm.md) with an
+On Linux x86-64, try the optional [KVM microVM preview](microvm.md) with an
 operator-prepared guest bundle. It boots a separate Linux kernel using QEMU,
 keeps the private disk across runs, and has no guest network or host directory
 mounts. Docker and Podman remain unchanged. Opt into the same offline
