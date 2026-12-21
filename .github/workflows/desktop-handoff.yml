@@ -7,6 +7,7 @@ on:
       - 'src/**'
       - 'tests/desktop-handoff.py'
       - 'tests/fixtures/browser-report.html'
+      - 'tests/fixtures/desktop-canary.py'
       - 'Cargo.lock'
       - 'Cargo.toml'
   workflow_dispatch:
@@ -52,7 +53,7 @@ jobs:
           cat > "$scratch/Containerfile" <<EOF
           FROM $base
           RUN apt-get update && apt-get install -y --no-install-recommends \
-            chromium imagemagick openbox xauth xdotool xvfb fonts-dejavu-core \
+            chromium imagemagick openbox python3-tk xauth xdotool xvfb fonts-dejavu-core \
             && rm -rf /var/lib/apt/lists/*
           EOF
           podman build --pull=never -t "$image:fixture" "$scratch"
@@ -63,6 +64,7 @@ jobs:
           target/debug/agent-computer init "$workspace" "$pin"
           target/debug/agent-computer start "$workspace"
           target/debug/agent-computer artifact import "$workspace" report.html < tests/fixtures/browser-report.html
+          target/debug/agent-computer artifact import "$workspace" desktop-canary.py < tests/fixtures/desktop-canary.py
           test "$(podman inspect --format '{{.HostConfig.NetworkMode}}' "soulsteads-ac-$workspace")" = none
           if timeout 120s /usr/bin/python3 tests/desktop-handoff.py target/debug/agent-computer "$workspace"; then
             exit 0
@@ -111,6 +113,12 @@ jobs:
               print("Chromium diagnostic:", safe[:280])
           PY
           }
+          if podman exec --user=1000:1000 "soulsteads-ac-$workspace" \
+            /usr/bin/unshare --user --map-root-user --pid --net --fork /bin/true; then
+            echo "Nested user/PID/network namespace probe passed."
+          else
+            echo "Nested user/PID/network namespace probe was denied or unavailable."
+          fi
           probe headless
           probe headed /usr/bin/xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp -noreset'
           exit 1

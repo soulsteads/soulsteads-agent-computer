@@ -27,7 +27,7 @@ def main(binary, workspace):
             text=True,
         ) as child:
             try:
-                exercise(child, key_file)
+                exercise(child, key_file, workspace)
                 child.stdin.close()
                 assert child.wait(timeout=10) == 0, child.stderr.read()
             finally:
@@ -35,7 +35,7 @@ def main(binary, workspace):
                     child.kill()
 
 
-def exercise(child, key_file):
+def exercise(child, key_file, workspace):
     line = child.stderr.readline()
     listener = re.search(r"http://127\.0\.0\.1:(\d+)/", line)
     assert listener, line
@@ -111,6 +111,45 @@ def exercise(child, key_file):
     api("frame", expected=403, header_overrides={"Authorization": "Bearer " + "0" * 64})
     desktop_image(api("frame"))
     desktop_image({"png": tool("desktop_screenshot")["data"]})
+    # Start a tiny trusted image fixture through the runner's owner shell,
+    # never by granting shell or process launch to the viewer or the MCP client.
+    display_script = r'''
+        set -eu
+        set -- /tmp/xvfb-run.*/Xauthority
+        test "$#" -eq 1 && test -f "$1"
+        auth=$1
+        set -- /tmp/.X11-unix/X[0-9]*
+        test "$#" -eq 1 && test -S "$1"
+        exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/workspace LANG=C.UTF-8 \
+            "DISPLAY=:${1##*/X}" "XAUTHORITY=$auth" /usr/bin/python3 /workspace/desktop-canary.py
+    '''
+    subprocess.run([
+        "podman", "--remote=false", "exec", "-d", "--user=1000:1000",
+        "--workdir=/workspace", f"soulsteads-ac-{workspace}",
+        "/bin/sh", "-c", display_script,
+    ], check=True, timeout=8, stdout=subprocess.DEVNULL)
+
+    def wait_canary(color, *, present=True):
+        for _ in range(15):
+            image = desktop_image(api("frame"))
+            color_at_target = image.getpixel((120, 120))
+            if (color_at_target == color) == present:
+                return
+            time.sleep(0.15)
+        raise AssertionError(f"desktop canary did not reach expected color, last: {color_at_target}")
+
+    wait_canary(READY)
+    api("click", expected=409, x=120, y=120)
+    desktop_epoch = api("take")["epoch"]
+    tool("desktop_click", denied=True, x=120, y=120)
+    api("click", x=120, y=120, epoch=desktop_epoch)
+    wait_canary(TYPED)
+    api("return", epoch=desktop_epoch)
+    api("click", expected=409, x=120, y=120, epoch=desktop_epoch)
+    tool("desktop_click", x=120, y=120)
+    wait_canary(TYPED, present=False)
+    print("Real guest desktop takeover passed: owner click changed the window and agent click closed it after handback.", flush=True)
+
     tool("browser_open", profile="handoff", file="report.html")
     initial = api("frame", "browser")
     assert initial["tab"] == 1 and not initial["manual"]
