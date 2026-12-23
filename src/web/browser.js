@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 let key = "", control = null, tab = null, active = false, busy = false, connected = false;
 let polling = null;
+let surface = "browser", desktopAvailable = false;
 let draftVersion = 0;
 class InputRefused extends Error {}
 const png = /^iVBORw0KGgo[A-Za-z0-9+/=]+$/;
@@ -14,7 +15,7 @@ async function request(op, args = {}) {
   const result = await fetch("/api", {
     method: "POST", cache: "no-store", credentials: "omit",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({ op, ...args })
+    body: JSON.stringify({ op, surface, ...args })
   });
   if (result.status === 403) throw new InputRefused("Viewer access denied. Check the key and reconnect.");
   if (!result.ok) {
@@ -28,6 +29,15 @@ async function request(op, args = {}) {
 
 function draw(frame) {
   if (!frame.manual || frame.epoch !== control) control = null;
+  desktopAvailable = frame.desktop === true;
+  $("surfaces").hidden = !desktopAvailable;
+  $("show-browser").setAttribute("aria-pressed", String(surface === "browser"));
+  $("show-desktop").setAttribute("aria-pressed", String(surface === "desktop"));
+  $("empty").textContent = surface === "desktop"
+    ? "Waiting for the agent to open the guest desktop or browser."
+    : "Waiting for the agent to open a browser.";
+  $("surface-heading").textContent = surface === "desktop" ? "Desktop" : "Browser";
+  $("screen").setAttribute("alt", surface === "desktop" ? "Live view of the guest desktop" : "Live view of the active Chromium tab");
   const mine = control !== null;
   active = typeof frame.png === "string" && png.test(frame.png);
   tab = active ? frame.tab : null;
@@ -38,6 +48,8 @@ function draw(frame) {
   $("empty").hidden = active;
   $("take").disabled = !active || mine;
   $("return").disabled = !mine;
+  $("show-browser").disabled = mine;
+  $("show-desktop").disabled = mine;
   $("input").hidden = !mine || !active;
   document.body.dataset.manual = String(mine);
 }
@@ -74,7 +86,7 @@ async function act(op, args = {}, onAcknowledged = null) {
   if (!connected || (op !== "take" && control === null)) return;
   if (busy) { setStatus("An input is in progress. Try again in a moment."); return; }
   // Bind the event to what the user saw, even if a frame is in flight.
-  const target = { ...args, epoch: control, tab };
+  const target = { ...args, epoch: control, tab, surface };
   busy = true;
   $("viewer").setAttribute("aria-busy", "true");
   let acknowledged = false;
@@ -95,6 +107,26 @@ async function act(op, args = {}, onAcknowledged = null) {
   }
   finally { busy = false; $("viewer").setAttribute("aria-busy", "false"); }
 }
+async function switchSurface(next) {
+  if (busy || !connected || !desktopAvailable || next === surface || control !== null) return;
+  busy = true;
+  try {
+    if (polling) await polling.catch(() => {});
+    surface = next;
+    active = false;
+    tab = null;
+    $("screen").hidden = true;
+    $("screen").removeAttribute("src");
+    $("take").disabled = true;
+    $("return").disabled = true;
+    $("input").hidden = true;
+    await refresh();
+    setStatus();
+  } catch (err) { setStatus(err.message); }
+  finally { busy = false; }
+}
+$("show-browser").onclick = () => switchSurface("browser");
+$("show-desktop").onclick = () => switchSurface("desktop");
 $("take").onclick = () => act("take");
 $("return").onclick = () => act("return");
 $("screen").onclick = (event) => {

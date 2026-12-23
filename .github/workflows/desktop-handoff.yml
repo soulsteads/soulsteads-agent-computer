@@ -1,0 +1,139 @@
+name: Guest desktop handoff
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-handoff.yml'
+      - 'src/**'
+      - 'tests/desktop-handoff.py'
+      - 'tests/fixtures/browser-report.html'
+      - 'tests/fixtures/desktop-canary.py'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rootless-desktop:
+    # Keep the original host and qualify a second supported isolated runner.
+    # Both run the identical guest image and sandbox/handback checks.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - name: Cache locked Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: computer-desktop-debug-1.88.0-${{ matrix.runner }}
+          cache-bin: 'false'
+          cache-workspace-crates: 'false'
+          save-if: false
+      - run: cargo +1.88.0 build --locked
+      - name: Prepare rootless Podman and visual checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman python3-pil
+          target/debug/agent-computer doctor
+      - name: Qualify desktop takeover and same-browser handback
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          workspace="ci-desktop-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          image=localhost.localdomain/agent-computer-desktop-ci
+          cleanup() {
+            podman rm -f "soulsteads-ac-$workspace" >/dev/null 2>&1 || true
+            podman volume rm "soulsteads-ac-$workspace-data" >/dev/null 2>&1 || true
+            rm -rf "$scratch"
+          }
+          trap cleanup EXIT
+          podman pull docker.io/library/debian:bookworm-slim
+          base=$(podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/debian:bookworm-slim)
+          cat > "$scratch/Containerfile" <<EOF
+          FROM $base
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+            chromium imagemagick openbox python3-tk xauth xdotool xvfb fonts-dejavu-core \
+            && rm -rf /var/lib/apt/lists/*
+          EOF
+          podman build --pull=never -t "$image:fixture" "$scratch"
+          digest=$(podman image inspect --format '{{.Digest}}' "$image:fixture")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          pin="$image@$digest"
+          podman image exists "$pin"
+          target/debug/agent-computer init "$workspace" "$pin"
+          target/debug/agent-computer start "$workspace"
+          target/debug/agent-computer artifact import "$workspace" report.html < tests/fixtures/browser-report.html
+          target/debug/agent-computer artifact import "$workspace" desktop-canary.py < tests/fixtures/desktop-canary.py
+          test "$(podman inspect --format '{{.HostConfig.NetworkMode}}' "soulsteads-ac-$workspace")" = none
+          if timeout 120s /usr/bin/python3 tests/desktop-handoff.py target/debug/agent-computer "$workspace"; then
+            exit 0
+          fi
+
+          # Diagnostic only: use the same disposable no-network guest and
+          # sandbox, with separate empty profiles. Probe DevTools before page
+          # navigation and keep private pipe bytes out of workflow logs.
+          probe() {
+            local mode=$1
+            shift
+            local code=0
+            (
+              printf '{"id":1,"method":"Browser.getVersion"}\0'
+              sleep 5
+            ) | timeout 18s podman exec -i --user=1000:1000 --workdir=/workspace "soulsteads-ac-$workspace" \
+              /usr/bin/env -i PATH=/usr/bin:/bin HOME=/workspace LANG=C.UTF-8 \
+              "$@" /bin/sh -c 'kind=$1; shift; if [ "$kind" = headless ]; then set -- --headless "$@"; fi; exec /usr/bin/chromium "$@" 3<&0 4>&1 1>&2' \
+              ac-ci-diagnostic "$mode" --no-first-run --remote-debugging-pipe \
+              "--user-data-dir=/workspace/ac-ci-diagnostic-$mode" about:blank \
+              >"$scratch/$mode.pipe" 2>"$scratch/$mode.stderr" || code=$?
+            printf '%s browser probe: exit %s\n' "$mode" "$code"
+            /usr/bin/python3 - "$scratch/$mode.pipe" "$scratch/$mode.stderr" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+
+          def limited(path):
+              with pathlib.Path(path).open("rb") as stream:
+                  return stream.read(16384)
+
+          success = False
+          for frame in limited(sys.argv[1]).split(b"\0"):
+              try:
+                  doc = json.loads(frame)
+                  success |= doc.get("id") == 1 and "result" in doc
+              except (ValueError, TypeError, AttributeError):
+                  pass
+          print("DevTools startup reply:", success)
+          useful = re.compile(r"sandbox|namespace|seccomp|zygote|display|x11|dbus|cannot|fatal|permission|denied|failed|error", re.I)
+          lines = limited(sys.argv[2]).decode("utf-8", "replace").splitlines()
+          for line in [line for line in lines if useful.search(line)][:12]:
+              safe = re.sub(r"[^ -~]", " ", line)
+              safe = re.sub(r"/workspace/ac-ci-diagnostic-[a-z]+", "<test-profile>", safe)
+              print("Chromium diagnostic:", safe[:280])
+          PY
+          }
+          if podman exec --user=1000:1000 "soulsteads-ac-$workspace" \
+            /usr/bin/unshare --user --map-root-user --pid --net --fork /bin/true; then
+            echo "Nested user/PID/network namespace probe passed."
+          else
+            echo "Nested user/PID/network namespace probe was denied or unavailable."
+          fi
+          podman exec --user=1000:1000 "soulsteads-ac-$workspace" /bin/sh -c '
+            for f in memory.events pids.events; do
+              if test -r "/sys/fs/cgroup/$f"; then
+                printf "%s\n" "$f"
+                cat "/sys/fs/cgroup/$f"
+              fi
+            done
+          ' || true
+          probe headless
+          probe headed /usr/bin/xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp -noreset'
+          exit 1
+

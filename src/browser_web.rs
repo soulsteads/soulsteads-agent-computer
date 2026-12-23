@@ -1,4 +1,4 @@
-//! Owner-only, loopback view of the same managed Chromium used by MCP.
+//! Owner-only loopback views of the workspace browser and optional guest desktop.
 use crate::{Result, mcp::BrowserState};
 use axum::{
     Json, Router,
@@ -28,6 +28,7 @@ struct Viewer {
     slot: Arc<Semaphore>,
     authority: String,
     origin: String,
+    allow_desktop: bool,
     key: Arc<[u8]>,
 }
 
@@ -42,6 +43,7 @@ pub(super) async fn start(
     path: &str,
     browser: Arc<Mutex<BrowserState>>,
     slot: Arc<Semaphore>,
+    allow_desktop: bool,
 ) -> Result<RunningViewer> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -73,6 +75,7 @@ pub(super) async fn start(
         slot,
         authority,
         origin: origin.clone(),
+        allow_desktop,
         key: key.into_bytes().into(),
     };
     let app = Router::new()
@@ -158,46 +161,93 @@ async fn api(State(s): State<Viewer>, h: HeaderMap, Json(action): Json<Value>) -
             json!({"error":"Viewer access denied"}),
         );
     }
-    let Ok(_permit) = s.slot.try_acquire() else {
+    let Ok(permit) = s.slot.clone().try_acquire_owned() else {
         return reply(StatusCode::CONFLICT, json!({"error":"Browser busy"}));
     };
-    let Ok(mut state) = s.browser.try_lock() else {
+    let Ok(mut state) = s.browser.clone().try_lock_owned() else {
         return reply(StatusCode::CONFLICT, json!({"error":"Browser busy"}));
     };
-    match operate(&mut state, &action).await {
-        Ok(result) => reply(StatusCode::OK, result),
-        Err(error) => reply(StatusCode::CONFLICT, json!({"error":error})),
+    // A dropped HTTP request cannot release the operation lock before guest
+    // input finishes. Only a server-confirmed explicit handback lets MCP resume.
+    match tokio::spawn(async move {
+        let _permit = permit;
+        operate(&mut state, &action, s.allow_desktop).await
+    })
+    .await
+    {
+        Ok(Ok(result)) => reply(StatusCode::OK, result),
+        Ok(Err(error)) => reply(StatusCode::CONFLICT, json!({"error":error})),
+        Err(_) => reply(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error":"Guest display worker stopped; inspect before retrying"}),
+        ),
     }
 }
 
-async fn operate(state: &mut BrowserState, action: &Value) -> Result<Value> {
+async fn operate(state: &mut BrowserState, action: &Value, allow_desktop: bool) -> Result<Value> {
+    let desktop = match action.get("surface") {
+        None => false,
+        Some(v) if v.as_str() == Some("browser") => false,
+        Some(v) if v.as_str() == Some("desktop") && allow_desktop => true,
+        _ => return Err("Unknown or disabled viewer surface".into()),
+    };
     match action["op"].as_str() {
         Some("frame") => {
             let controlled = state.manual_epoch.is_some();
+            if desktop {
+                let png = if let Some(guest) = state.desktop.as_mut() {
+                    Some(guest.screenshot().await?)
+                } else {
+                    None
+                };
+                return Ok(
+                    json!({"png":png, "manual":controlled, "epoch":state.epoch, "desktop":true}),
+                );
+            }
             if let Some(browser) = state.live.as_mut() {
                 let tab = browser.list_tabs()?["active_tab"].clone();
                 let png = browser.screenshot().await?;
-                Ok(json!({"png":png,"tab":tab,"manual":controlled,"epoch":state.epoch}))
+                Ok(
+                    json!({"png":png,"tab":tab,"manual":controlled,"epoch":state.epoch,"desktop":allow_desktop}),
+                )
             } else {
-                Ok(json!({"png":null,"manual":controlled,"epoch":state.epoch}))
+                Ok(
+                    json!({"png":null,"manual":controlled,"epoch":state.epoch,"desktop":allow_desktop}),
+                )
             }
         }
         Some("take") => {
-            let browser = state.live.as_ref().ok_or("No browser open")?;
-            browser.list_tabs()?;
+            if desktop {
+                state
+                    .desktop
+                    .as_mut()
+                    .ok_or("No guest desktop open")?
+                    .display()?;
+            } else {
+                state.live.as_ref().ok_or("No browser open")?.list_tabs()?;
+            }
             // Rotate even after reconnect, so input from older controls cannot apply.
             let epoch = bump_epoch(state)?;
             state.manual_epoch = Some(epoch);
+            state.manual_desktop = desktop;
             Ok(json!({"epoch":epoch}))
         }
         Some("return") => {
-            require_control(state, action)?;
+            require_control(state, action, desktop)?;
             bump_epoch(state)?;
             state.manual_epoch = None;
             Ok(json!({"manual":false}))
         }
         Some(op @ ("click" | "type" | "key" | "scroll")) => {
-            require_control(state, action)?;
+            require_control(state, action, desktop)?;
+            if desktop {
+                return state
+                    .desktop
+                    .as_mut()
+                    .ok_or("Guest desktop closed")?
+                    .input(op, action)
+                    .await;
+            }
             let browser = state.live.as_mut().ok_or("Browser closed")?;
             let tab = browser.list_tabs()?["active_tab"]
                 .as_u64()
@@ -244,9 +294,54 @@ fn bump_epoch(state: &mut BrowserState) -> Result<u64> {
     state.epoch += 1;
     Ok(state.epoch)
 }
-fn require_control(state: &BrowserState, action: &Value) -> Result<()> {
+fn require_control(state: &BrowserState, action: &Value, desktop: bool) -> Result<()> {
     match state.manual_epoch {
-        Some(epoch) if action["epoch"].as_u64() == Some(epoch) => Ok(()),
-        _ => Err("Take control before sending input or returning the browser".into()),
+        Some(epoch)
+            if action["epoch"].as_u64() == Some(epoch) && state.manual_desktop == desktop =>
+        {
+            Ok(())
+        }
+        _ => Err("Take control of this view before sending input or returning it".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn desktop_is_opt_in_and_takeover_is_bound_to_surface_and_epoch() {
+        let mut state = BrowserState::default();
+        let desktop = json!({"op":"frame","surface":"desktop"});
+        assert!(operate(&mut state, &desktop, false).await.is_err());
+        assert!(operate(&mut state, &desktop, true).await.unwrap()["png"].is_null());
+        assert!(
+            operate(&mut state, &json!({"op":"take","surface":"desktop"}), true)
+                .await
+                .is_err()
+        );
+        state.manual_epoch = Some(13);
+        state.manual_desktop = true;
+        state.epoch = 13;
+        for wrong in [
+            json!({"op":"return","epoch":13,"surface":"browser"}),
+            json!({"op":"return","epoch":12,"surface":"desktop"}),
+            json!({"op":"click","epoch":13,"surface":"browser","tab":1,"x":20,"y":20}),
+        ] {
+            assert!(operate(&mut state, &wrong, true).await.is_err());
+            assert_eq!(state.manual_epoch, Some(13));
+        }
+        assert_eq!(
+            operate(
+                &mut state,
+                &json!({"op":"return","epoch":13,"surface":"desktop"}),
+                true
+            )
+            .await
+            .unwrap()["manual"],
+            false
+        );
+        assert!(state.manual_epoch.is_none());
+        assert_eq!(state.epoch, 14);
     }
 }

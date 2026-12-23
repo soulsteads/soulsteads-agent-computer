@@ -21,3 +21,7 @@ button { background: #fff; color: #154d43; cursor: pointer; }
 button[type="submit"], #take { background: #11584b; color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 3px solid #116ac2; outline-offset: -2px; }
+
+#surfaces { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+#surfaces[hidden] { display: none; }
+#surfaces [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }

@@ -1,6 +1,9 @@
 //! The official MCP Rust SDK owns protocol negotiation and stdio framing.
 use super::{
-    GuestResult, Result, Workspace, artifact, browser, browser_session::Browser, guest_exec,
+    GuestResult, Result, Workspace, artifact, browser,
+    browser_session::Browser,
+    desktop::{Desktop, Display},
+    guest_exec,
     job_receipt::Receipt,
 };
 use rmcp::model::{
@@ -21,6 +24,7 @@ struct AgentComputer {
     target: browser::Target,
     allow_exec: bool,
     allow_browser: bool,
+    allow_desktop: bool,
     artifact: Option<String>,
     receipt: Option<Arc<Receipt>>,
     job_slot: Arc<Semaphore>,
@@ -39,6 +43,7 @@ impl AgentComputer {
             target: browser::Target::Container(workspace),
             allow_exec,
             allow_browser,
+            allow_desktop: false,
             artifact,
             receipt: receipt.map(Arc::new),
             job_slot: Arc::new(Semaphore::new(1)),
@@ -52,6 +57,7 @@ impl AgentComputer {
             target: browser::Target::MicrovmGuest,
             allow_exec: false,
             allow_browser: true,
+            allow_desktop: false,
             artifact: None,
             receipt: None,
             job_slot: Arc::new(Semaphore::new(1)),
@@ -63,11 +69,41 @@ impl AgentComputer {
 #[derive(Default)]
 pub(super) struct BrowserState {
     pub(super) live: Option<Browser>,
+    pub(super) desktop: Option<Desktop>,
+    desktop_exit_unconfirmed: bool,
+    #[cfg(target_os = "linux")]
+    pub(super) manual_desktop: bool,
     pub(super) manual_epoch: Option<u64>,
     #[cfg(target_os = "linux")]
     pub(super) epoch: u64,
     exit_unconfirmed: bool,
 }
+
+impl BrowserState {
+    async fn ensure_desktop(&mut self, target: &browser::Target) -> Result<Display> {
+        if let Some(desktop) = self.desktop.as_mut() {
+            return desktop.display();
+        }
+        if self.desktop_exit_unconfirmed {
+            return Err("guest desktop startup was not confirmed; stop and restart the workspace before retrying".into());
+        }
+        self.desktop_exit_unconfirmed = true;
+        let mut desktop = Desktop::open(target).await?;
+        let display = desktop.display()?;
+        self.desktop = Some(desktop);
+        self.desktop_exit_unconfirmed = false;
+        Ok(display)
+    }
+}
+
+const DESKTOP_TOOLS: [&str; 6] = [
+    "desktop_open",
+    "desktop_screenshot",
+    "desktop_click",
+    "desktop_type",
+    "desktop_press_key",
+    "desktop_scroll",
+];
 
 const INTERACTIVE_TOOLS: [&str; 13] = [
     "browser_open",
@@ -194,6 +230,56 @@ fn interactive_tools() -> Vec<Value> {
             false,
         ),
     ]
+}
+
+fn desktop_tools() -> Vec<Tool> {
+    [
+        browser_tool(
+            "desktop_open",
+            "Start the private guest desktop for this workspace.",
+            json!({}),
+            &[],
+            false,
+        ),
+        browser_tool(
+            "desktop_screenshot",
+            "See the full guest desktop, including managed browser windows.",
+            json!({}),
+            &[],
+            true,
+        ),
+        browser_tool(
+            "desktop_click",
+            "Click the guest desktop at 1024×768 coordinates.",
+            json!({"x":{"type":"integer"},"y":{"type":"integer"}}),
+            &["x", "y"],
+            false,
+        ),
+        browser_tool(
+            "desktop_type",
+            "Type text into the currently focused guest window.",
+            json!({"text":{"type":"string"}}),
+            &["text"],
+            false,
+        ),
+        browser_tool(
+            "desktop_press_key",
+            "Send one supported key, such as Tab, Enter, or ArrowDown.",
+            json!({"key":{"type":"string"}}),
+            &["key"],
+            false,
+        ),
+        browser_tool(
+            "desktop_scroll",
+            "Scroll the guest desktop at its current pointer location.",
+            json!({"delta_y":{"type":"integer"}}),
+            &["delta_y"],
+            false,
+        ),
+    ]
+    .into_iter()
+    .map(|t| serde_json::from_value(t).expect("static tool schema"))
+    .collect()
 }
 
 fn tools(
@@ -349,6 +435,7 @@ fn guest_json(result: GuestResult) -> Value {
 async fn interactive(
     workspace: &browser::Target,
     state: &mut BrowserState,
+    headed: bool,
     name: &str,
     args: &Value,
 ) -> Result<CallToolResponse> {
@@ -394,8 +481,13 @@ async fn interactive(
         let file = string("file")?;
         workspace.profile(profile)?;
         workspace.page(file)?;
+        let display = if headed {
+            Some(state.ensure_desktop(workspace).await?)
+        } else {
+            None
+        };
         state.exit_unconfirmed = true;
-        let process = Browser::open(workspace, profile, file).await?;
+        let process = Browser::open(workspace, profile, file, display.as_ref()).await?;
         state.live = Some(process);
         state.exit_unconfirmed = false;
         return Ok(tool_result(Ok(
@@ -443,6 +535,57 @@ async fn interactive(
     Ok(tool_result(Ok(value)))
 }
 
+async fn desktop_action(
+    target: &browser::Target,
+    state: &mut BrowserState,
+    name: &str,
+    args: &Value,
+) -> Result<CallToolResponse> {
+    if state.manual_epoch.is_some() {
+        return Err(
+            "guest display is controlled by the operator; wait for explicit handback".into(),
+        );
+    }
+    let required: &[&str] = match name {
+        "desktop_click" => &["x", "y"],
+        "desktop_type" => &["text"],
+        "desktop_press_key" => &["key"],
+        "desktop_scroll" => &["delta_y"],
+        _ => &[],
+    };
+    let object = args
+        .as_object()
+        .ok_or("desktop arguments must be an object")?;
+    if object.len() != required.len() || !required.iter().all(|key| object.contains_key(*key)) {
+        return Err("invalid desktop arguments".into());
+    }
+    if name == "desktop_open" {
+        state.ensure_desktop(target).await?;
+        return Ok(tool_result(Ok(
+            json!({"opened":true,"width":1024,"height":768}),
+        )));
+    }
+    let desktop = state
+        .desktop
+        .as_mut()
+        .ok_or("open the guest desktop first")?;
+    if name == "desktop_screenshot" {
+        return Ok(CallToolResult::success(vec![ContentBlock::image(
+            desktop.screenshot().await?,
+            "image/png",
+        )])
+        .into());
+    }
+    let op = match name {
+        "desktop_click" => "click",
+        "desktop_type" => "type",
+        "desktop_press_key" => "key",
+        "desktop_scroll" => "scroll",
+        _ => return Err("desktop tool is not available".into()),
+    };
+    Ok(tool_result(desktop.input(op, args).await))
+}
+
 impl ServerHandler for AgentComputer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
@@ -455,12 +598,16 @@ impl ServerHandler for AgentComputer {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> std::result::Result<ListToolsResult, McpError> {
-        Ok(ListToolsResult::with_all_items(tools(
+        let mut available = tools(
             self.allow_exec,
             self.allow_browser,
             self.artifact.is_some(),
             self.receipt.is_some(),
-        )))
+        );
+        if self.allow_desktop {
+            available.extend(desktop_tools());
+        }
+        Ok(ListToolsResult::with_all_items(available))
     }
 
     async fn call_tool(
@@ -504,24 +651,38 @@ impl ServerHandler for AgentComputer {
                 Err(error) => tool_result(Err(error)),
             });
         }
-        if self.allow_browser && INTERACTIVE_TOOLS.contains(&request.name.as_ref()) {
-            let Ok(_permit) = self.job_slot.clone().try_acquire_owned() else {
+        let is_desktop = self.allow_desktop && DESKTOP_TOOLS.contains(&request.name.as_ref());
+        if is_desktop || (self.allow_browser && INTERACTIVE_TOOLS.contains(&request.name.as_ref()))
+        {
+            let Ok(permit) = self.job_slot.clone().try_acquire_owned() else {
                 return Ok(tool_result(Err(
                     "a workspace operation is already in progress".into(),
                 )));
             };
-            let Ok(mut state) = self.browser.try_lock() else {
+            let Ok(mut state) = self.browser.clone().try_lock_owned() else {
                 return Ok(tool_result(Err(
-                    "a browser operation is already in progress".into(),
+                    "a display operation is already in progress".into(),
                 )));
             };
             let args = Value::Object(request.arguments.unwrap_or_default());
-            return Ok(
-                match interactive(&self.target, &mut state, &request.name, &args).await {
-                    Ok(result) => result,
-                    Err(err) => tool_result(Err(err)),
-                },
-            );
+            let target = self.target.clone();
+            let headed = self.allow_desktop;
+            let cancel = context.ct.clone();
+            return tokio::spawn(async move {
+                // Keep ownership across request cancellation until input has finished.
+                let _permit = permit;
+                if cancel.is_cancelled() {
+                    return tool_result(Err("request cancelled before dispatch".into()));
+                }
+                let result = if is_desktop {
+                    desktop_action(&target, &mut state, &request.name, &args).await
+                } else {
+                    interactive(&target, &mut state, headed, &request.name, &args).await
+                };
+                result.unwrap_or_else(|error| tool_result(Err(error)))
+            })
+            .await
+            .map_err(|_| McpError::internal_error("guest display worker failed", None));
         }
         if self.allow_browser && request.name == "browser_render" {
             let Ok(state) = self.browser.try_lock() else {
@@ -586,18 +747,18 @@ pub(super) fn serve(
     artifact: Option<String>,
     receipt: Option<Receipt>,
     browser_web: Option<&str>,
+    allow_desktop: bool,
 ) -> Result<()> {
     workspace.both_owned()?;
-    serve_stdio(
-        AgentComputer::new(
-            workspace.clone(),
-            allow_exec,
-            allow_browser,
-            artifact,
-            receipt,
-        ),
-        browser_web,
-    )
+    let mut server = AgentComputer::new(
+        workspace.clone(),
+        allow_exec,
+        allow_browser,
+        artifact,
+        receipt,
+    );
+    server.allow_desktop = allow_desktop;
+    serve_stdio(server, browser_web)
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -616,8 +777,13 @@ fn serve_stdio(server: AgentComputer, browser_web: Option<&str>) -> Result<()> {
         #[cfg(target_os = "linux")]
         let _viewer = match browser_web {
             Some(path) => Some(
-                crate::browser_web::start(path, server.browser.clone(), server.job_slot.clone())
-                    .await?,
+                crate::browser_web::start(
+                    path,
+                    server.browser.clone(),
+                    server.job_slot.clone(),
+                    server.allow_desktop,
+                )
+                .await?,
             ),
             None => None,
         };
@@ -632,8 +798,14 @@ fn serve_stdio(server: AgentComputer, browser_web: Option<&str>) -> Result<()> {
         let result = service.waiting().await.map_err(|e| e.to_string());
         #[cfg(target_os = "linux")]
         drop(_viewer);
-        if let Some(browser) = server.browser.lock().await.live.take() {
+        let mut state = server.browser.lock().await;
+        if let Some(browser) = state.live.take() {
             if let Err(error) = browser.close().await {
+                eprintln!("agent-computer: {error}");
+            }
+        }
+        if let Some(desktop) = state.desktop.take() {
+            if let Err(error) = desktop.close().await {
                 eprintln!("agent-computer: {error}");
             }
         }
@@ -647,6 +819,29 @@ mod tests {
     use super::*;
     use rmcp::{ClientLifecycleMode, ClientServiceExt, model::ProtocolVersion};
     use serde_json::Map;
+
+    #[tokio::test]
+    async fn operator_control_blocks_mcp_desktop_input_without_starting_guest() {
+        let target = browser::Target::Container(
+            Workspace::new("alpha", super::super::Runtime::Podman).unwrap(),
+        );
+        let mut state = BrowserState {
+            manual_epoch: Some(1),
+            ..BrowserState::default()
+        };
+        let denied = desktop_action(&target, &mut state, "desktop_open", &json!({})).await;
+        assert!(denied.err().unwrap().contains("operator"));
+        assert!(state.desktop.is_none());
+        state.manual_epoch = None;
+        let denied = desktop_action(&target, &mut state, "desktop_click", &json!({"x":0})).await;
+        assert!(denied.err().unwrap().contains("arguments"));
+        assert!(state.desktop.is_none());
+        let schemas = desktop_tools();
+        assert_eq!(
+            schemas.iter().map(|t| t.name.as_ref()).collect::<Vec<_>>(),
+            DESKTOP_TOOLS
+        );
+    }
 
     #[test]
     fn only_operator_opt_in_exposes_execution() {
