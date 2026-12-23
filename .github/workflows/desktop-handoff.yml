@@ -17,7 +17,13 @@ permissions:
 
 jobs:
   rootless-desktop:
-    runs-on: ubuntu-24.04
+    # Keep the original host and qualify a second supported isolated runner.
+    # Both run the identical guest image and sandbox/handback checks.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -25,7 +31,7 @@ jobs:
       - name: Cache locked Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: computer-desktop-debug-1.88.0
+          key: computer-desktop-debug-1.88.0-${{ matrix.runner }}
           cache-bin: 'false'
           cache-workspace-crates: 'false'
           save-if: false
@@ -130,3 +136,4 @@ jobs:
           probe headless
           probe headed /usr/bin/xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp -noreset'
           exit 1
+
