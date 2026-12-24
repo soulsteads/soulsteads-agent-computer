@@ -1,12 +1,17 @@
 # Soulsteads Agent Computer
 
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![GitHub Actions checks](https://github.com/soulsteads/soulsteads-agent-computer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulsteads/soulsteads-agent-computer/actions/workflows/ci.yml)
+[![Latest GitHub release](https://img.shields.io/github/v/release/soulsteads/soulsteads-agent-computer)](https://github.com/soulsteads/soulsteads-agent-computer/releases/latest)
+![Status: early developer preview](https://img.shields.io/badge/status-early%20developer%20preview-yellow)
+
 **Give agents their own workspace, not yours.**
 
 Agent Computer gives compatible agents a persistent Linux workspace for inputs, drafts and finished files. Stop it today and pick up the report tomorrow without needing the original chat. The local Podman browser preview lets you inspect a page and hand control back to the agent, with separate permissions for commands, browser operations and saved files.
 
 **Early Linux developer preview.** Full desktop access is still in development.
 
-**[Install the CLI](#install-the-cli) · [Create a workspace](#create-your-persistent-workspace) · [See the browser viewer](#see-the-browser-handoff)**
+**[Install the CLI](#install-the-cli) · [Before you start](#before-you-start) · [Create a workspace](#create-your-persistent-workspace) · [See the browser viewer](#see-the-browser-handoff) · [Guides](#guides)**
 
 ## See the browser handoff
 
@@ -36,11 +41,17 @@ Say a second agent needs to review just the report. Connect it to that workspace
 
 Use Agent Computer alongside an agent you already run. You can operate workspaces from the command line or connect an MCP-capable agent. No Soulsteads harness or companion service is required. Use this preview with trusted local agents and operators.
 
-**Status:** Early Linux developer preview. The local Linux lifecycle, bounded guest command CLI, and workspace-bound stdio MCP adapter are implemented. Full desktop access is still in development.
+The local Linux lifecycle, bounded guest command CLI and workspace-bound stdio MCP adapter are implemented in this preview.
+
+## Before you start
+
+- **CLI vs. workspace host:** the CLI is packaged for Linux and macOS (x86-64 and ARM64). The workspace itself needs Linux with supported rootless [Podman or Docker](docs/workspace-guide.md#use-docker-instead); the macOS CLI does not provision that host, engine or VM. No Windows package is published.
+- **Preview scope:** use with trusted local agents and operators. The browser viewer is a local Podman preview; full desktop access and individual runtime/browser combinations have separate limits.
+- **Check the host:** run `agent-computer --version` after installation, then `agent-computer doctor` on the Linux workspace host. Follow the workspace setup below.
 
 ## Install the CLI
 
-[Choose a native archive or Debian package](packaging/README.md) for your host. The CLI is built for Linux and macOS on x86-64 and ARM64. Running a workspace requires a Linux host with a supported rootless engine. The installer leaves your engine and workspace settings alone.
+[Choose a native archive or Debian package](packaging/README.md) for your host. The installer leaves your engine and workspace settings alone.
 
 Install the published CLI without cloning the repository:
 
@@ -55,6 +66,8 @@ The installer pins v0.2.0, checks the selected archive against the release manif
 ## Create your persistent workspace
 
 After installing the released CLI, [set up a named workspace](docs/workspace-guide.md#create-your-persistent-workspace) on your own Linux host. Use rootless Podman or Docker, bring the image your agent needs, and reuse that workspace across sessions. The optional KVM microVM preview needs a compatible Linux host and an operator-prepared guest.
+
+**First success:** after `init` and `start`, check for `running` workspace status. Save a file, stop the workspace, and reopen it to check the file is still there. Running status verifies the workspace lifecycle, not browser readiness.
 
 ## Guides
 
