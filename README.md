@@ -1,8 +1,12 @@
 # Soulsteads Agent Computer
 
-**Give your agent a place to work that outlasts the chat.**
+**Give your team's agents dedicated workspaces that outlast the chat.**
 
 An agent can do useful work in one session and still leave you asking, “Where did it put the report?” Agent Computer gives it a dedicated Linux workspace for inputs, drafts, and finished files. The workspace survives a container stop, so a new session can pick up the files without starting over. You can retrieve work yourself or open a local browser preview to see the same page the agent is using.
+
+Agent Computer is a self-hosted Linux workspace layer for compatible agents. Keep the files produced by a worker available for later review or handoff, without requiring everyone to share your personal desktop or chat history. Access to commands, browser operations and saved files is separately configured. See the preview status and host requirements below.
+
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); works independently of the agent runtime.*
 
 ## What you can do with it
 
