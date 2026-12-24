@@ -1,12 +1,20 @@
 # Soulsteads Agent Computer
 
-**Give your team's agents dedicated workspaces that outlast the chat.**
+**Give agents their own workspace, not yours.**
 
-An agent can do useful work in one session and still leave you asking, “Where did it put the report?” Agent Computer gives it a dedicated Linux workspace for inputs, drafts, and finished files. The workspace survives a container stop, so a new session can pick up the files without starting over. You can retrieve work yourself or open a local browser preview to see the same page the agent is using.
+Agent Computer gives compatible agents a persistent Linux workspace for inputs, drafts and finished files. Stop it today and pick up the report tomorrow without needing the original chat. The local Podman browser preview lets you inspect a page and hand control back to the agent, with separate permissions for commands, browser operations and saved files.
 
-Agent Computer is a self-hosted Linux workspace layer for compatible agents. Keep the files produced by a worker available for later review or handoff, without requiring everyone to share your personal desktop or chat history. Access to commands, browser operations and saved files is separately configured. See the preview status and host requirements below.
+**Early Linux developer preview.** Full desktop access is still in development.
 
-*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); works independently of the agent runtime.*
+**[Install the CLI](#install-the-cli) · [Create a workspace](#create-your-persistent-workspace) · [See the browser viewer](#see-the-browser-handoff)**
+
+## See the browser handoff
+
+Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
+
+![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
+
+*Desktop capture from the browser viewer with a sample report and a local test workspace.*
 
 ## What you can do with it
 
@@ -21,6 +29,8 @@ Ask the agent to open a saved HTML report and check its layout. In the local Pod
 ### Hand off a result without handing over the whole computer
 
 Say a second agent needs to review just the report. Connect it to that workspace with permission to read that named file, without giving it command access. Workspace status is available by default; running commands, using the browser, and reading saved results are separate permissions.
+
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); works independently of the agent runtime.*
 
 ## Where it fits
 
@@ -39,14 +49,6 @@ Install the published CLI without cloning the repository:
 ```
 
 The installer pins v0.2.0, checks the selected archive against the release manifest and installs to `~/.local/bin`. See [release verification and Homebrew](packaging/README.md#homebrew) for alternatives and offline use.
-
-## See the browser handoff
-
-Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
-
-![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
-
-*Desktop capture from the browser viewer with a sample report and a local test workspace.*
 
 <a name="try-the-lifecycle-from-source"></a>
 
