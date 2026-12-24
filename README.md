@@ -1,8 +1,25 @@
 # Soulsteads Agent Computer
 
-**Give your agent a place to work that outlasts the chat.**
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![GitHub Actions checks](https://github.com/soulsteads/soulsteads-agent-computer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulsteads/soulsteads-agent-computer/actions/workflows/ci.yml)
+[![Latest GitHub release](https://img.shields.io/github/v/release/soulsteads/soulsteads-agent-computer)](https://github.com/soulsteads/soulsteads-agent-computer/releases/latest)
+![Status: early developer preview](https://img.shields.io/badge/status-early%20developer%20preview-yellow)
 
-An agent can do useful work in one session and still leave you asking, “Where did it put the report?” Agent Computer gives it a dedicated Linux workspace for inputs, drafts, and finished files. The workspace survives a container stop, so a new session can pick up the files without starting over. You can retrieve work yourself or open a local browser preview to see the same page the agent is using.
+**Give agents their own workspace, not yours.**
+
+Agent Computer gives compatible agents a persistent Linux workspace for inputs, drafts and finished files. Stop it today and pick up the report tomorrow without needing the original chat. The local Podman browser preview lets you inspect a page and hand control back to the agent, with separate permissions for commands, browser operations and saved files.
+
+**Early Linux developer preview.** Full desktop access is still in development.
+
+**[Install the CLI](#install-the-cli) · [Before you start](#before-you-start) · [Create a workspace](#create-your-persistent-workspace) · [See the browser viewer](#see-the-browser-handoff) · [Guides](#guides)**
+
+## See the browser handoff
+
+Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
+
+![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
+
+*Desktop capture from the browser viewer with a sample report and a local test workspace.*
 
 ## What you can do with it
 
@@ -18,15 +35,23 @@ Ask the agent to open a saved HTML report and check its layout. In the local Pod
 
 Say a second agent needs to review just the report. Connect it to that workspace with permission to read that named file, without giving it command access. Workspace status is available by default; running commands, using the browser, and reading saved results are separate permissions.
 
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); works independently of the agent runtime.*
+
 ## Where it fits
 
 Use Agent Computer alongside an agent you already run. You can operate workspaces from the command line or connect an MCP-capable agent. No Soulsteads harness or companion service is required. Use this preview with trusted local agents and operators.
 
-**Status:** Early Linux developer preview. The local Linux lifecycle, bounded guest command CLI, and workspace-bound stdio MCP adapter are implemented. Full desktop access is still in development.
+The local Linux lifecycle, bounded guest command CLI and workspace-bound stdio MCP adapter are implemented in this preview.
+
+## Before you start
+
+- **CLI vs. workspace host:** the CLI is packaged for Linux and macOS (x86-64 and ARM64). The workspace itself needs Linux with supported rootless [Podman or Docker](docs/workspace-guide.md#use-docker-instead); the macOS CLI does not provision that host, engine or VM. No Windows package is published.
+- **Preview scope:** use with trusted local agents and operators. The browser viewer is a local Podman preview; full desktop access and individual runtime/browser combinations have separate limits.
+- **Check the host:** run `agent-computer --version` after installation, then `agent-computer doctor` on the Linux workspace host. Follow the workspace setup below.
 
 ## Install the CLI
 
-[Choose a native archive or Debian package](packaging/README.md) for your host. The CLI is built for Linux and macOS on x86-64 and ARM64. Running a workspace requires a Linux host with a supported rootless engine. The installer leaves your engine and workspace settings alone.
+[Choose a native archive or Debian package](packaging/README.md) for your host. The installer leaves your engine and workspace settings alone.
 
 Install the published CLI without cloning the repository:
 
@@ -36,19 +61,13 @@ Install the published CLI without cloning the repository:
 
 The installer pins v0.2.0, checks the selected archive against the release manifest and installs to `~/.local/bin`. See [release verification and Homebrew](packaging/README.md#homebrew) for alternatives and offline use.
 
-## See the browser handoff
-
-Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
-
-![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
-
-*Desktop capture from the browser viewer with a sample report and a local test workspace.*
-
 <a name="try-the-lifecycle-from-source"></a>
 
 ## Create your persistent workspace
 
 After installing the released CLI, [set up a named workspace](docs/workspace-guide.md#create-your-persistent-workspace) on your own Linux host. Use rootless Podman or Docker, bring the image your agent needs, and reuse that workspace across sessions. The optional KVM microVM preview needs a compatible Linux host and an operator-prepared guest.
+
+**First success:** after `init` and `start`, check for `running` workspace status. Save a file, stop the workspace, and reopen it to check the file is still there. Running status verifies the workspace lifecycle, not browser readiness.
 
 ## Guides
 
