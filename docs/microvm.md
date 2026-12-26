@@ -48,7 +48,7 @@ agent-computer microvm run "$HOME/agent-computers/example"
 | --- | --- |
 | `doctor` | A paused machine with no guest disk confirms KVM enabled through a private QEMU management pipe. |
 | `check` | Local file and directory constraints pass; it does not prove the guest boots. |
-| `run` | The trusted guest starts with one vCPU, 512 MiB RAM, an interactive serial console and an exclusive host lock on the raw disk. |
+| `run` | QEMU is launched for the trusted image with one vCPU, 512 MiB RAM, an interactive serial console and an exclusive host lock on the raw disk. Check the guest console to establish that the OS actually booted. |
 
 No NIC, host directory, host socket,
 credential, or management port is presented to the guest. Only run trusted

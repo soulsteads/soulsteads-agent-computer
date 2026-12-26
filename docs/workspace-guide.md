@@ -44,7 +44,7 @@ agent-computer init "$workspace" "$image" &&
   agent-computer status "$workspace"
 ```
 
-**What you should see:** a running status means the workspace is ready. [Connect your actual agent](#use-it-from-an-mcp-client) or [bring in a file and retrieve an output](#bring-an-input-file-in-and-retrieve-a-saved-report).
+**What you should see:** running status means the runtime reports the workspace running. Verify a benign guest command or actual artifact readback before calling it ready for your task. [Connect your actual agent](#use-it-from-an-mcp-client) or [bring in a file and retrieve an output](#bring-an-input-file-in-and-retrieve-a-saved-report).
 
 The runtime stores files in a workspace volume under your rootless engine account. `stop` does not delete the files or workspace. Later, start the same name with the same engine. Do not rerun `init` for an existing workspace.
 
