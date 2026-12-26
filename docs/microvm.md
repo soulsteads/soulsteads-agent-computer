@@ -5,6 +5,12 @@ Agent Computer can launch an offline Linux guest with a separate kernel on an
 container replacement for general guest commands or artifact transfer. The
 browser is opt-in; Podman and Docker are unchanged.
 
+**Choose this preview only if you need a separate guest kernel.** For ordinary persistent workspaces and file transfer, use the [container workspace guide](workspace-guide.md). A successful CLI check is not proof of a real KVM boot or browser support.
+
+1. [Prepare a private guest bundle](#prepare-the-host-and-guest).
+2. [Check the host, boot, and verify persistence](#check-boot-and-return).
+3. [Enable the offline browser](#use-the-browser-from-an-mcp-client), if needed.
+
 ## Prepare the host and guest
 
 Install your distribution's QEMU system emulator and microvm firmware (on
@@ -38,11 +44,13 @@ agent-computer microvm check "$HOME/agent-computers/example"
 agent-computer microvm run "$HOME/agent-computers/example"
 ```
 
-`doctor` starts a paused machine with no guest disk and verifies through a
-private QEMU management pipe that KVM is actually enabled. `check` only
-validates local file and directory constraints, not whether the guest boots.
-`run` uses one vCPU, 512 MiB of guest RAM, an interactive serial console, and
-an exclusive host lock on the raw disk. No NIC, host directory, host socket,
+| Command | What a successful result proves |
+| --- | --- |
+| `doctor` | A paused machine with no guest disk confirms KVM enabled through a private QEMU management pipe. |
+| `check` | Local file and directory constraints pass; it does not prove the guest boots. |
+| `run` | The trusted guest starts with one vCPU, 512 MiB RAM, an interactive serial console and an exclusive host lock on the raw disk. |
+
+No NIC, host directory, host socket,
 credential, or management port is presented to the guest. Only run trusted
 guest images; this developer preview is not a service for mutually untrusted
 tenants. On completion, shut down inside the guest before leaving the terminal.
