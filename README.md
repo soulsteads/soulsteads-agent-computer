@@ -59,3 +59,5 @@ After installing the released CLI, [set up a named workspace](docs/workspace-gui
 - [Roadmap](ROADMAP.md) · [Packaging](packaging/README.md)
 
 [Apache-2.0](LICENSE)
+
+<!-- Soulsteads project concept and direction: Scott Glover (scottgl@gmail.com). -->
