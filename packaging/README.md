@@ -2,6 +2,8 @@
 
 Agent Computer ships a native CLI. A Linux host with rootless Podman or Docker is required to run a workspace. The Mac packages support the portable CLI, including help and version inspection. Installing them does not provision a Linux host, an engine, a VM or a service.
 
+**Choose your install method:** [Bash](#bash) for a native CLI, [Debian](#debian) for a Linux package, or [Homebrew](#homebrew) to generate a tested local formula. Start with the [workspace guide](../docs/workspace-guide.md) after installation. Release maintainers should use the separate [maintainer checks](#maintainer-checks).
+
 Download the assets for your host and `SHA256SUMS` from the [same release](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.2.0).
 
 | Host | Native archive | Debian package |
@@ -28,6 +30,8 @@ bash install.sh --version v0.2.0 --release-dir "$PWD/dist" --bin-dir "$PWD/test-
 ./test-bin/agent-computer --version
 ./test-bin/agent-computer --help
 ```
+
+**Expected result:** the downloaded binary reports the exact selected version and displays help. This checks the CLI, not the engine or a running workspace.
 
 For private GitHub downloads, `--github-cli` uses an already authenticated GitHub CLI instead of `--release-dir`. Keep your previous executable or verified archive to roll back. Back up your workspace data before changing any runtime.
 

@@ -2,6 +2,21 @@
 
 [Back to the project overview](../README.md)
 
+Use this guide to create one computer that your agent can return to across conversations. You choose the runtime and workspace; files stay in its volume when you stop it. A workspace is not a public service or a shared tenant platform.
+
+**Choose what you want to do:**
+
+| Goal | Start here |
+| --- | --- |
+| Install the CLI and check your host | [Install](#install-a-released-cli) |
+| Create a reusable workspace | [Create a workspace](#create-your-persistent-workspace) |
+| Connect an agent with narrowly scoped tools | [MCP client setup](#use-it-from-an-mcp-client) |
+| Recover work rather than run it again | [Check a job](#check-a-job-after-a-disconnect) |
+| Bring in a file or retrieve a report | [File transfer](#bring-an-input-file-in-and-retrieve-a-saved-report) |
+| Inspect a page or temporarily take control | [Browser tools](#work-with-a-browser-inside-the-computer) |
+
+> **Host requirements:** an installed CLI alone is not a working computer. Workspace execution needs rootless Podman or Docker Engine on Linux. The KVM browser and container viewer are separate previews; confirm your build and runtime before using them.
+
 ## Install a released CLI
 
 The [versioned root installer](../install.sh) accepts an exact tag or a local release bundle.
@@ -29,7 +44,9 @@ agent-computer init "$workspace" "$image" &&
   agent-computer status "$workspace"
 ```
 
-A running status means the workspace is ready. [Connect your actual agent](#use-it-from-an-mcp-client) or [bring in a file and retrieve an output](#bring-an-input-file-in-and-retrieve-a-saved-report). The runtime stores files in a workspace volume under your rootless engine account; `stop` doesn't delete the files or workspace. Later, run `start` with the same workspace name and engine. Do not rerun `init` for an existing workspace.
+**What you should see:** a running status means the workspace is ready. [Connect your actual agent](#use-it-from-an-mcp-client) or [bring in a file and retrieve an output](#bring-an-input-file-in-and-retrieve-a-saved-report).
+
+The runtime stores files in a workspace volume under your rootless engine account. `stop` does not delete the files or workspace. Later, start the same name with the same engine. Do not rerun `init` for an existing workspace.
 
 ```bash
 agent-computer stop "$workspace"
@@ -54,7 +71,14 @@ and artifact tools are not exposed through it.
 
 ## Use it from an MCP client
 
-Configure a local stdio server by setting its command to the path to `agent-computer` and its arguments to `["mcp", "my-workspace"]` (replace `my-workspace` with your workspace name). This exposes only workspace status. When you want the agent to run commands, opt in with `["mcp", "my-workspace", "--allow-exec"]`. It cannot choose another workspace or provision one through MCP. Start the workspace with the operator CLI before assigning work.
+Start the workspace with the operator CLI before assigning work. In your MCP client, set the local stdio server's command to the path to `agent-computer` and replace `my-workspace` with your assigned workspace name.
+
+| Arguments | What the agent can do |
+| --- | --- |
+| `["mcp", "my-workspace"]` | Read workspace status only. |
+| `["mcp", "my-workspace", "--allow-exec"]` | Also run bounded guest commands. |
+
+Neither connection can choose another workspace or provision one through MCP. Give only the permissions that the task needs.
 
 The adapter uses the [official Rust MCP SDK](https://github.com/modelcontextprotocol/rust-sdk) (`rmcp` 3.16.0). It supports current date-versioned [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) discovery and the older initialize-based protocol used by existing clients.
 
@@ -70,7 +94,14 @@ agent-computer job run "$HOME/agent-computer-receipts" example report-1 -- /bin/
 agent-computer job status "$HOME/agent-computer-receipts" example report-1
 ```
 
-Status does not contact the runtime. `runtime_exited` records the runtime command’s exit code, not proof that the intended output is correct. `outcome_unknown` means that no exit was recorded; the command may still be running, may have changed files, or may not have started. Inspect the workspace before deciding whether to start new work. Receipts store neither the command nor its output. Save files to the workspace and retrieve them as artifacts. Keep receipt directories on stable, operator-controlled storage; replacing or deleting one removes its no-replay history. This is not background execution or cancellation.
+Status does not contact the runtime. Use it to decide how to proceed, not to infer the job's outcome:
+
+| Receipt | What it tells you | Next step |
+| --- | --- | --- |
+| `runtime_exited` | The runtime command's exit code was recorded. | Verify the expected output separately. |
+| `outcome_unknown` | No exit was recorded. The command may still be running, may have changed files, or may not have started. | Inspect the workspace before starting new work. |
+
+Receipts store neither the command nor its output. Save output files to the workspace and retrieve them as artifacts. Keep the receipt directory on stable, operator-controlled storage: replacing or deleting it removes the no-replay history. This is not background execution or cancellation.
 
 To let a client read one receipt after reconnecting, the operator can start `agent-computer mcp example --read-job "$HOME/agent-computer-receipts" report-1`. This opts that connection into the no-argument `job_status` tool; it cannot select another job, read a host file, or start a command. MCP startup still verifies the workspace, but reading a receipt does not require a running container. For the saved output itself, opt into a separate `--read-artifact` filename.
 

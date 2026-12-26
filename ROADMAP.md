@@ -1,6 +1,17 @@
 # Agent Computer roadmap
 
-**Status:** Proposed. All milestones below are unchecked until tested.
+**Status:** Proposed roadmap. An unchecked item is future work or an unqualified capability, not a release commitment. A checked item records an implemented slice, not proof of every runtime or environment.
+
+For the current user-facing workflow, read the [workspace guide](docs/workspace-guide.md). For actual test scope, see [qualification](tests/README.md).
+
+| Milestone | Outcome |
+| --- | --- |
+| [1. The same computer tomorrow](#milestone-1-the-same-computer-tomorrow) | Persistent workspace and scoped jobs |
+| [2. An agent can actually use it](#milestone-2-an-agent-can-actually-use-it) | Local MCP and reconnectable work |
+| [3. See the computer and take over](#milestone-3-see-the-computer-and-take-over) | Verified browser inspection and operator handoff |
+| [4. Make it operable](#milestone-4-make-it-operable) | Qualified install, maintenance and recovery |
+
+The [demo that defines done](#demo-that-defines-done) is the end-to-end acceptance goal.
 
 ## Product
 

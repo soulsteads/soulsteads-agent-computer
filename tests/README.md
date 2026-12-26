@@ -1,6 +1,13 @@
 # Agent Computer qualification
 
-There are separate checks for the Rust/MCP boundary, real container persistence, and the browser. Passing one does not count as passing the others.
+Use this guide to decide which check proves the behavior you are changing. Passing one does not count as passing the others.
+
+| Check | Evidence |
+| --- | --- |
+| [Real Linux workspaces](#real-linux-workspaces) | Actual rootless engine, persisted job receipt and artifact bytes, isolated second workspace |
+| [Fixtures and browser](#fixtures-and-browser) | Compiled MCP interface and offline Chromium tools, separated from real-engine qualification |
+
+Record the version or commit, host OS, engine, fixture and expected result. Use disposable data and keep the browser sandbox enabled.
 
 ## Real Linux workspaces
 
