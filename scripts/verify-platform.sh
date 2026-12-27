@@ -2,7 +2,7 @@
 # Fresh trusted checkout only; review the Platform revision and manifest pin together.
 set -euo pipefail
 PLATFORM_COMMIT=9b1cd292266ca56c4e20004e479198d3e01951dc
-PLATFORM_MANIFEST_SHA=1a23ee79f78132f0eee329eb097fbfeb8a6975b6f1438713dd9efcf4bec613b7
+PLATFORM_MANIFEST_SHA=0eef5e982a71fe403133c49122432d0971b68289a7a0fb7266f8398366429ed0
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https
 [[ "$PLATFORM_COMMIT" =~ ^[0-9a-f]{40}$ ]]
@@ -28,6 +28,7 @@ python3 -B platform/tooling/component_bundle.py verify-consumer \
   --component python-release \
   --component rust-strict-json \
   --component rust-local-decision \
+  --component ui-theme \
   --manifest-sha256 "$PLATFORM_MANIFEST_SHA"
 # Exact shared Apache terms; preserve the upstream attribution in the root NOTICE.
 python3 -B - <<'PYLEGAL'

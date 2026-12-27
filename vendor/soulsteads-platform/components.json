@@ -17,6 +17,12 @@
       "file": "strict_json.rs",
       "sha256": "527360dc4f5ec44948994e68b9c6dce62066c716cd9a0c67f186316f0a1acd5a",
       "source": "crates/platform-config/src/strict_json.rs"
+    },
+    "ui-theme": {
+      "bytes": 2187,
+      "file": "theme.css",
+      "sha256": "af8b5e40698882a58540adedb722cc47458eba242cff58399ebf232d59845e08",
+      "source": "ui/theme.css"
     }
   },
   "repository": "https://github.com/soulsteads/soulsteads-platform",

@@ -7,7 +7,7 @@ builds and standalone source archives.
 
 - `python-release` supplies the release build helper; its source bytes are unchanged.
 
-The bundle manifest SHA-256 is `1a23ee79f78132f0eee329eb097fbfeb8a6975b6f1438713dd9efcf4bec613b7`.
+The bundle manifest SHA-256 is `0eef5e982a71fe403133c49122432d0971b68289a7a0fb7266f8398366429ed0`.
 The root LICENSE covers the same Apache-2.0 terms and the root NOTICE
 retains the exact Platform attribution. Each is distributed once.
 The HTTP client uses reqwest with default features disabled. Existing operations need no additional service.
@@ -43,3 +43,4 @@ Do not use the archive-only check as a substitute for the Git checkout
 source-verification gate in CI.
 
 The build also includes the exact `rust-strict-json` component for bounded parsing with duplicate-key rejection. The optional `rust-local-decision` client uses it for local Vela choices. Operator consent, allowed inputs, and execution policy stay in this product.
+The browser viewer uses `ui-theme` for shared color, focus, and spacing tokens.
