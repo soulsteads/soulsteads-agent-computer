@@ -7,6 +7,7 @@ let draftVersion = 0;
 let refreshMs = 850;
 let frameId = null, stableFrames = 0;
 let taskCatalog = "", targetCatalog = "";
+let pendingRecommendation = null;
 class InputRefused extends Error {}
 class RequestFailed extends Error {}
 const png = /^iVBORw0KGgo[A-Za-z0-9+/=]+$/;
@@ -23,9 +24,11 @@ async function request(op, args = {}) {
   if (result.status === 403) throw new InputRefused("Viewer access denied. Check the key and reconnect.");
   if (!result.ok) {
     let message = "The browser viewer is unavailable.";
-    try { message = (await result.json()).error || message; } catch {}
+    const failure = await result.json().catch(() => null);
+    message = failure?.error || message;
     if (result.status === 409 && message === "Browser busy") throw new InputRefused(message);
-    throw new RequestFailed(message);
+    if (failure?.error) throw new RequestFailed(message);
+    throw new Error(message);
   }
   return result.json();
 }
@@ -49,28 +52,29 @@ function draw(frame) {
   $("return").disabled = !mine;
   $("input").hidden = !mine || !active;
   const tasks = mine && active ? frame.reviewed_tasks : null;
+  const nextTaskCatalog = tasks?.length ? JSON.stringify(tasks) : "";
   $("recommend").hidden = !tasks?.length;
-  if (tasks?.length && JSON.stringify(tasks) !== taskCatalog) {
-    taskCatalog = JSON.stringify(tasks);
+  if (nextTaskCatalog !== taskCatalog) {
+    taskCatalog = nextTaskCatalog;
     const select = $("reviewed-task");
     select.replaceChildren(new Option("Choose a task", ""));
-    for (const task of tasks) select.add(new Option(task.replaceAll("_", " "), task));
-    select.value = tasks.length === 1 ? tasks[0] : "";
+    for (const task of tasks || []) select.add(new Option(task.replaceAll("_", " "), task));
+    select.value = tasks?.length === 1 ? tasks[0] : "";
     $("recommend-reviewed").disabled = !select.value;
+    clearReviewedSelection();
   }
   const reviewed = mine && active ? frame.reviewed_targets : null;
+  const nextTargetCatalog = reviewed?.length ? JSON.stringify(reviewed) : "";
   $("reviewed").hidden = !reviewed?.length;
-  if (reviewed?.length && JSON.stringify(reviewed) !== targetCatalog) {
-    targetCatalog = JSON.stringify(reviewed);
+  if (nextTargetCatalog !== targetCatalog) {
+    targetCatalog = nextTargetCatalog;
     const select = $("reviewed-target");
     select.replaceChildren(new Option("Choose a button", ""));
-    for (const {task, target, name, page} of reviewed) {
-      const file = page.split("/").at(-1);
-      select.add(new Option(`${name} · ${file}`, `${task}/${target}`));
+    for (const {task, target, name} of reviewed || []) {
+      select.add(new Option(name, `${task}/${target}`));
     }
-    $("activate-reviewed").disabled = true;
+    clearReviewedSelection();
   }
-  if (!mine) taskCatalog = targetCatalog = "";
   document.body.dataset.manual = String(mine);
 }
 
@@ -114,7 +118,10 @@ async function act(op, args = {}, onAcknowledged = null) {
   $("viewer").setAttribute("aria-busy", "true");
   let acknowledged = false;
   try {
-    if (op === "recommend_reviewed") setStatus("Asking Vela…");
+    if (op === "recommend_reviewed") {
+      clearReviewedSelection();
+      setStatus("Asking Vela…");
+    }
     if (polling) await polling.catch(() => {});
     const result = await request(op, target);
     acknowledged = true;
@@ -125,6 +132,7 @@ async function act(op, args = {}, onAcknowledged = null) {
       if ($("reviewed-task").value !== result.task) return;
       const selection = $("reviewed-target");
       selection.value = result.target ? `${result.task}/${result.target}` : "";
+      pendingRecommendation = selection.value && result.recommendation ? result.recommendation : null;
       $("activate-reviewed").disabled = !selection.value;
       const messages = {
         insufficient_reviewed_targets: "Fewer than two reviewed targets are available.",
@@ -136,10 +144,14 @@ async function act(op, args = {}, onAcknowledged = null) {
         $("activate-reviewed").focus();
       }
     } else {
+      if (op === "activate_reviewed") clearReviewedSelection();
       await refresh();
       setStatus(op === "activate_reviewed" ? "Reviewed button activated." : "");
     }
   } catch (error) {
+    if (op === "activate_reviewed" && args.recommendation && !(error instanceof InputRefused)) {
+      clearReviewedSelection();
+    }
     if (op === "activate_reviewed" && acknowledged) setStatus("Reviewed button activated. The view could not refresh.");
     else if (op === "activate_reviewed" && !(error instanceof RequestFailed || error instanceof InputRefused)) {
       setStatus("Could not confirm activation. Check the page before trying again.");
@@ -153,10 +165,14 @@ async function act(op, args = {}, onAcknowledged = null) {
 }
 $("take").onclick = () => act("take");
 $("return").onclick = () => act("return");
-$("reviewed-task").addEventListener("change", (event) => {
-  $("recommend-reviewed").disabled = !event.currentTarget.value;
+function clearReviewedSelection() {
+  pendingRecommendation = null;
   $("reviewed-target").value = "";
   $("activate-reviewed").disabled = true;
+}
+$("reviewed-task").addEventListener("change", (event) => {
+  $("recommend-reviewed").disabled = !event.currentTarget.value;
+  clearReviewedSelection();
   setStatus();
 });
 $("recommend-reviewed").onclick = () => {
@@ -164,12 +180,16 @@ $("recommend-reviewed").onclick = () => {
   if (task) return act("recommend_reviewed", {task});
 };
 $("reviewed-target").addEventListener("change", (event) => {
+  pendingRecommendation = null;
   $("activate-reviewed").disabled = !event.currentTarget.value;
   setStatus();
 });
 $("activate-reviewed").onclick = () => {
   const [task, target] = $("reviewed-target").value.split("/");
-  if (task && target) return act("activate_reviewed", {task, target});
+  if (task && target) {
+    const recommendation = pendingRecommendation;
+    return act("activate_reviewed", {task, target, ...(recommendation ? {recommendation} : {})});
+  }
 };
 $("activate-reviewed").addEventListener("keydown", (event) => {
   if (event.repeat && event.key === "Enter") event.preventDefault();

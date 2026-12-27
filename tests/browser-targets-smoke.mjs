@@ -39,6 +39,9 @@ try {
   await writeFile(join(sample, negativeFile), negative);
   await installFixture("report.html");
   await installFixture(negativeFile);
+  const workflow = "reviewed-workflow.html";
+  await writeFile(join(sample, workflow), await readFile(new URL(`fixtures/${workflow}`, import.meta.url)));
+  await installFixture(workflow);
   const picked = join(folder, "picked.json");
   const setup = spawnSync(resolve(binary), [
     "browser", "target-setup", workspace, "reviewed-setup", "report.html", picked,
@@ -61,6 +64,20 @@ try {
   const configPath = join(sample, "targets.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
   config.tasks.push({...config.tasks[0], id: "refusal_probe", page: negativeFile});
+  const target = (id, name, description) => ({id, name, description, role: "button", button_id: id});
+  config.tasks.push({
+    id: "review_queue",
+    page: workflow,
+    intent: "Open the pending queue of releases waiting for review.",
+    targets: [target("pending", "Open pending queue", "Open the queue of new releases still waiting for review."),
+      target("archive", "Open release archive", "Open releases from previous completed reviews.")],
+  }, {
+    id: "review_warnings",
+    page: workflow,
+    intent: "Filter the current release queue to warnings only.",
+    targets: [target("warnings", "Show warnings", "Filter records to show only warnings."),
+      target("all", "Show all records", "Show every pending record, including non-warnings.")],
+  });
   await writeFile(configPath, JSON.stringify(config));
   child = spawn(resolve(binary), [
     "mcp", workspace, "--allow-browser", "--vela-browser-targets", join(sample, "targets.json"),
@@ -102,7 +119,7 @@ try {
   await rpc("notifications/initialized", {}, true);
   const listings = await rpc("tools/list", {});
   const recommend = listings.tools.find((tool) => tool.name === "browser_recommend_target");
-  assert.deepEqual(recommend.inputSchema.properties.task.enum, ["refusal_probe", "report_summary"]);
+  assert.deepEqual(recommend.inputSchema.properties.task.enum, ["refusal_probe", "report_summary", "review_queue", "review_warnings"]);
   assert.equal(recommend.annotations.readOnlyHint, true);
   assert(!listings.tools.some((tool) => tool.name.includes("activate")));
   await tool("browser_open", { profile: "reviewed-smoke", file: "report.html" });
@@ -133,7 +150,8 @@ try {
     if (request.method() === "POST" && request.postDataJSON()?.op === "recommend_reviewed") requestsForVela++;
   });
   await page.goto(viewer);
-  await page.getByLabel("Viewer access key").fill((await readFile(key, "utf8")).trim());
+  const viewerKey = (await readFile(key, "utf8")).trim();
+  await page.getByLabel("Viewer access key").fill(viewerKey);
   await press("Connect");
   await press("Take control");
   await page.getByText("You’re in control").waitFor();
@@ -181,8 +199,9 @@ try {
   assert.equal(refusal.reason, "insufficient_reviewed_targets");
   await press("Take control");
   await page.getByText("You’re in control").waitFor();
+  assert.deepEqual(await page.getByLabel("Reviewed task").locator("option").evaluateAll(
+    (entries) => entries.map((entry) => entry.value)), ["", "refusal_probe"]);
   for (const [target, rejected] of [
-    ["report_summary/summary", "reviewed workspace file"],
     ["refusal_probe/summary", "unavailable or ambiguous"],
     ["refusal_probe/details", "unavailable or ambiguous"],
   ]) {
@@ -193,9 +212,66 @@ try {
   await press("Return to agent");
   await page.getByText("Watching", { exact: true }).waitFor();
   assert((await tool("browser_inspect")).nodes.some((node) => node.name === "No activation"));
+  await tool("browser_navigate", { file: workflow });
+  await press("Take control");
+  await page.getByText("You’re in control").waitFor();
+  assert.deepEqual(await page.getByLabel("Reviewed task").locator("option").evaluateAll(
+    (entries) => entries.map((entry) => entry.value)), ["", "review_queue", "review_warnings"]);
+  const selectTask = (task) => page.getByLabel("Reviewed task").selectOption(task);
+  const frameChanged = (previous) => page.waitForFunction((before) => {
+    const image = document.querySelector("#screen");
+    return image.getAttribute("src") !== before && image.complete && image.naturalWidth > 0;
+  }, previous);
+  const ask = async (name) => {
+    const at = performance.now();
+    await press("Ask Vela");
+    await page.getByText(`Vela recommends ${name}.`).waitFor({timeout: 6000});
+    return performance.now() - at;
+  };
+  const activate = async () => {
+    const before = await screen.getAttribute("src");
+    const at = performance.now();
+    await press("Activate button");
+    await page.getByText("Reviewed button activated.").waitFor();
+    await frameChanged(before);
+    return performance.now() - at;
+  };
+  await selectTask("review_queue");
+  const openQueueMs = await ask("Open pending queue");
+  const queueImageMs = await activate();
+  await selectTask("review_warnings");
+  await ask("Show warnings");
+  const exactOwnerRequest = page.waitForRequest((request) =>
+    request.postDataJSON()?.op === "activate_reviewed");
+  const beforeRefresh = await screen.getAttribute("src");
+  const box = await screen.boundingBox();
+  assert(box?.width);
+  await screen.click({position: {x: box.width * 0.9, y: box.height * 0.056}});
+  await frameChanged(beforeRefresh);
+  const staleReply = page.waitForResponse((response) =>
+    response.request().postDataJSON()?.op === "activate_reviewed");
+  await press("Activate button");
+  const stale = await staleReply;
+  assert.equal(stale.status(), 409, "the replaced pending-list control was activated from the old recommendation");
+  await page.getByText(/recommended button changed/).waitFor();
+  const replay = (await exactOwnerRequest).postDataJSON();
+  assert(replay.recommendation);
+  const replayStatus = await page.evaluate(async ({replay, viewerKey}) => {
+    const response = await fetch("/api", {method: "POST",
+      headers: {"Authorization": "Bearer " + viewerKey, "Content-Type": "application/json"},
+      body: JSON.stringify(replay)});
+    return response.status;
+  }, {replay, viewerKey});
+  assert.equal(replayStatus, 409, "a stale recommendation request could be replayed");
+  const filterMs = await ask("Show warnings");
+  const filterImageMs = await activate();
+  await press("Return to agent");
+  await page.getByText("Watching", {exact: true}).waitFor();
+  assert((await tool("browser_inspect")).nodes.some((node) => node.name === "Warnings filtered · revision 2"));
   await tool("browser_close");
-  assert.equal(requestsForVela, 1);
+  assert.equal(requestsForVela, 4);
   console.log(`${mobile ? "Mobile touch" : "Desktop keyboard"}: recommendation visible in ${Math.round(recommendationMs)} ms; activation to updated image in ${Math.round(activationMs)} ms`);
+  console.log(`Dynamic queue: open ${Math.round(openQueueMs)} ms / ${Math.round(queueImageMs)} ms; filter ${Math.round(filterMs)} ms / ${Math.round(filterImageMs)} ms (recommendation / updated image)`);
 } finally {
   await browser?.close();
   if (child && child.exitCode === null) {

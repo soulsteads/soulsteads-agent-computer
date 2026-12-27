@@ -201,7 +201,7 @@ agent-computer mcp example --allow-browser \
 1. Start the MCP command from your client and call `browser_open` with
    `{"profile":"demo","file":"report.html"}`.
 2. Connect to the loopback viewer with the new key and choose **Take control**.
-   The **Reviewed task** menu selects the operator-written intent. Choose
+   The **Reviewed task** menu lists tasks for the active page. Choose
    **Ask Vela** to recommend a button. The report stays on its current view.
 3. Review the highlighted button or select another using **Reviewed button**.
    Choose **Activate button** to switch the report view. The owner can also pick
@@ -239,7 +239,10 @@ workspace with owner-only access (`chmod 600`). Restart MCP to load edits.
 Recommendation requires unique, enabled candidates visible in the current
 viewport. The owner action requires the viewer key, active control, and the
 separate activation flag. It rechecks the selected tab, exact workspace file,
-button identity, availability, and visibility. Use the regular manual controls
+button identity, availability, and visibility. Applying a recommendation
+also requires the same document and exact node that Vela matched. If the page
+refreshes or replaces the button, ask again or select a reviewed button
+deliberately. Use the regular manual controls
 for sensitive actions, ambiguous targets, or content outside the reviewed set.
 Use those controls as well if the page requires a trusted pointer or keyboard event.
 

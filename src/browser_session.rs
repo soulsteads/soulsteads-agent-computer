@@ -35,8 +35,11 @@ const STOP_TARGET_REVIEW: &str = r#"(() => {
 const CHECK_TARGET: &str = r#"function (url, buttonId, name, mode) {
     if (mode === 2) {
         const review = globalThis.agentComputerReview;
-        if (!review || review.changed || review.observer.takeRecords().length) return false;
+        if (!review) return false;
+        const changed = review.changed || review.observer.takeRecords().length;
         review.observer.disconnect();
+        delete globalThis.agentComputerReview;
+        if (changed) return false;
     }
     if (location.href !== url || this.ownerDocument !== document ||
         this.getRootNode() !== document || !this.isConnected ||
@@ -74,6 +77,20 @@ pub(super) struct Document {
 pub(super) struct ReviewSnapshot {
     pub(super) document: Document,
     pub(super) nodes: BTreeMap<String, u64>,
+}
+
+pub(super) struct ReviewedNode {
+    document: Document,
+    node: u64,
+}
+
+impl ReviewSnapshot {
+    pub(super) fn node(self, id: &str) -> Option<ReviewedNode> {
+        Some(ReviewedNode {
+            document: self.document,
+            node: *self.nodes.get(id)?,
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -410,9 +427,27 @@ impl Browser {
         )
     }
 
+    async fn main_frame(&mut self) -> Result<Value> {
+        let mut frame = self.call("Page.getFrameTree", json!({}), true).await?;
+        Ok(frame["frameTree"]["frame"].take())
+    }
+
+    pub(super) async fn viewer_page(&mut self) -> Result<Option<String>> {
+        let frame = self.main_frame().await?;
+        if frame["urlFragment"]
+            .as_str()
+            .is_some_and(|hash| !hash.is_empty())
+            || frame["unreachableUrl"]
+                .as_str()
+                .is_some_and(|url| !url.is_empty())
+        {
+            return Ok(None);
+        }
+        Ok(frame["url"].as_str().map(str::to_owned))
+    }
+
     async fn reviewed_document(&mut self, url: &str) -> Result<Document> {
-        let reply = self.call("Page.getFrameTree", json!({}), true).await?;
-        let frame = &reply["frameTree"]["frame"];
+        let frame = self.main_frame().await?;
         if frame["url"].as_str() != Some(url)
             || frame["urlFragment"]
                 .as_str()
@@ -608,9 +643,15 @@ impl Browser {
         &mut self,
         task: &Task,
         target: &ReviewedTarget,
+        recommended: Option<&ReviewedNode>,
     ) -> Result<()> {
         // Owner requests always resolve afresh and never use a model decision.
         let document = self.reviewed_document(&task.url).await?;
+        if recommended.is_some_and(|review| review.document != document) {
+            return Err(
+                "The recommended button changed. Ask Vela again or pick it manually.".into(),
+            );
+        }
         let context = self.review_context(&document).await?;
         let evaluate = |expression| json!({"expression":expression,"contextId":context});
         let started = self
@@ -621,13 +662,18 @@ impl Browser {
         }
         let result = async {
             let tree = self.review_tree(&document).await?;
-            let node = unique_reviewed_node(&tree, target)
-                .ok_or("reviewed target is unavailable or ambiguous")?;
+            let node = unique_reviewed_node(&tree, target);
+            if recommended.is_some_and(|review| node != Some(review.node)) {
+                return Err(
+                    "The recommended button changed. Ask Vela again or pick it manually.".into(),
+                );
+            }
+            let node = node.ok_or("reviewed target is unavailable or ambiguous")?;
             self.check_target(&task.url, target, context, node, TargetCheck::Activate)
                 .await
         }
         .await;
-        if self.healthy {
+        if self.healthy && !matches!(result, Ok(true)) {
             let _ = self
                 .call("Runtime.evaluate", evaluate(STOP_TARGET_REVIEW), true)
                 .await;

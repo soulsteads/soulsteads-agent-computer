@@ -1,5 +1,5 @@
 //! Owner-only, loopback view of the same managed Chromium used by MCP.
-use crate::{Result, browser_targets::Policy, mcp::BrowserState};
+use crate::{Result, browser_session::ReviewedNode, browser_targets::Policy, mcp::BrowserState};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -14,6 +14,7 @@ use std::{
     io::{Read, Write as _},
     os::unix::fs::OpenOptionsExt,
     sync::Arc,
+    time::Instant,
 };
 use subtle::ConstantTimeEq;
 use tokio::{
@@ -33,6 +34,17 @@ struct Viewer {
     allow_reviewed_activation: bool,
     preferences: crate::settings::Settings,
     frame: Arc<std::sync::Mutex<FrameCache>>,
+    recommendation: Arc<std::sync::Mutex<Option<PendingRecommendation>>>,
+}
+
+// One-use reference to the inspected node. Activation still needs an owner request.
+struct PendingRecommendation {
+    id: String,
+    epoch: u64,
+    task: String,
+    target: String,
+    reviewed: ReviewedNode,
+    created: Instant,
 }
 
 #[derive(Default)]
@@ -64,14 +76,7 @@ pub(super) async fn start(
         .map_err(|e| e.to_string())?
         .to_string();
     let origin = format!("http://{authority}");
-    let mut random = [0; 32];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut random))
-        .map_err(|e| format!("could not generate viewer key: {e}"))?;
-    let mut key = String::with_capacity(64);
-    for byte in random {
-        write!(&mut key, "{byte:02x}").expect("writing to String");
-    }
+    let key = random_id::<32>().map_err(|e| format!("could not generate viewer key: {e}"))?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -91,6 +96,7 @@ pub(super) async fn start(
         allow_reviewed_activation,
         preferences,
         frame: Default::default(),
+        recommendation: Default::default(),
     };
     let app = Router::new()
         .route("/", get(index))
@@ -105,6 +111,24 @@ pub(super) async fn start(
             eprintln!("agent-computer: browser viewer stopped: {error}");
         }
     })))
+}
+
+fn random_id<const N: usize>() -> std::io::Result<String> {
+    let mut random = [0; N];
+    File::open("/dev/urandom")?.read_exact(&mut random)?;
+    let mut id = String::with_capacity(N * 2);
+    for byte in random {
+        write!(&mut id, "{byte:02x}").expect("writing to String");
+    }
+    Ok(id)
+}
+
+fn consume_recommendation(viewer: &Viewer) -> Result<Option<PendingRecommendation>> {
+    viewer
+        .recommendation
+        .lock()
+        .map(|mut pending| pending.take())
+        .map_err(|_| "Reviewed recommendation is unavailable".into())
 }
 
 fn authorized_host(state: &Viewer, headers: &HeaderMap) -> bool {
@@ -198,6 +222,17 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
             if let Some(browser) = state.live.as_mut() {
                 let tab = browser.list_tabs()?["active_tab"].clone();
                 let png = browser.screenshot().await?;
+                let reviewed = if controlled && let Some(policy) = &viewer.reviewed_targets {
+                    browser.viewer_page().await?.map(|page| {
+                        let tasks = policy.owner_tasks(&page);
+                        let targets = viewer
+                            .allow_reviewed_activation
+                            .then(|| policy.owner_targets(&page));
+                        (json!(tasks), targets)
+                    })
+                } else {
+                    None
+                };
                 let mut previous = viewer
                     .frame
                     .lock()
@@ -219,10 +254,10 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                     frame["png"] = json!(previous.png);
                 }
                 drop(previous);
-                if controlled && let Some(policy) = &viewer.reviewed_targets {
-                    frame["reviewed_tasks"] = json!(policy.task_ids().collect::<Vec<_>>());
-                    if viewer.allow_reviewed_activation {
-                        frame["reviewed_targets"] = json!(policy.owner_targets());
+                if let Some((tasks, targets)) = reviewed {
+                    frame["reviewed_tasks"] = tasks;
+                    if let Some(targets) = targets {
+                        frame["reviewed_targets"] = json!(targets);
                     }
                 }
                 Ok(frame)
@@ -236,12 +271,14 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
             // Rotate even after reconnect, so input from older controls cannot apply.
             let epoch = bump_epoch(state)?;
             state.manual_epoch = Some(epoch);
+            consume_recommendation(viewer)?;
             Ok(json!({"epoch":epoch}))
         }
         Some("return") => {
             require_control(state, action)?;
             bump_epoch(state)?;
             state.manual_epoch = None;
+            consume_recommendation(viewer)?;
             Ok(json!({"manual":false}))
         }
         Some(
@@ -289,10 +326,26 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                     let target = action["target"]
                         .as_str()
                         .ok_or("Select a reviewed target")?;
-                    if !action.as_object().is_some_and(|args| args.len() == 5) {
+                    let mut keys = 5;
+                    let recommendation = if let Some(value) = action.get("recommendation") {
+                        keys += 1;
+                        let id = value.as_str().ok_or("Invalid reviewed recommendation")?;
+                        let pending = consume_recommendation(viewer)?
+                            .filter(|pending| pending.id == id && pending.epoch == state.epoch
+                                && pending.task == task && pending.target == target
+                                && pending.created.elapsed().as_secs() < 300)
+                            .ok_or("The recommended button changed or expired. Ask Vela again or pick it manually.")?;
+                        Some(pending.reviewed)
+                    } else {
+                        consume_recommendation(viewer)?;
+                        None
+                    };
+                    if !action.as_object().is_some_and(|args| args.len() == keys) {
                         return Err("Invalid reviewed browser activation".into());
                     }
-                    policy.activate(browser, task, target).await
+                    policy
+                        .activate(browser, task, target, recommendation.as_ref())
+                        .await
                 }
                 "recommend_reviewed" => {
                     let policy = viewer
@@ -303,16 +356,40 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                     if !action.as_object().is_some_and(|args| args.len() == 4) {
                         return Err("Invalid reviewed browser task request".into());
                     }
-                    let mut decision = policy
-                        .recommend(browser, task, viewer.preferences.decision_timeout)
+                    consume_recommendation(viewer)?;
+                    let decision = policy
+                        .review(browser, task, viewer.preferences.decision_timeout)
                         .await?;
-                    if let Some(name) = decision["target"]
-                        .as_str()
-                        .and_then(|id| policy.target_name(task, id))
-                    {
-                        decision["target_name"] = json!(name);
+                    let mut payload = decision.payload;
+                    if let Some((target, name)) = payload["target"].as_str().and_then(|id| {
+                        policy
+                            .target_name(task, id)
+                            .map(|name| (id.to_owned(), name))
+                    }) {
+                        payload["target_name"] = json!(name);
+                        if let (true, Some(reviewed)) = (
+                            viewer.allow_reviewed_activation
+                                && policy.grants_activation(task, &target),
+                            decision.node,
+                        ) {
+                            let id = random_id::<16>()
+                                .map_err(|_| "Could not prepare reviewed activation")?;
+                            payload["recommendation"] = json!(id);
+                            *viewer
+                                .recommendation
+                                .lock()
+                                .map_err(|_| "Reviewed recommendation is unavailable")? =
+                                Some(PendingRecommendation {
+                                    id,
+                                    epoch: state.epoch,
+                                    task: task.to_owned(),
+                                    target,
+                                    reviewed,
+                                    created: Instant::now(),
+                                });
+                        }
                     }
-                    Ok(decision)
+                    Ok(payload)
                 }
                 _ => unreachable!(),
             }

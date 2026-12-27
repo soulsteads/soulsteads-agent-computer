@@ -57,3 +57,8 @@ confirms that idle views send no requests to Vela and unchanged frames
 omit the image bytes. It times the requested recommendation and the new
 decoded screenshot, verifies that recommendation alone left the page
 unchanged, and checks the accessible text after handback.
+
+The same test opens a release queue, asks Vela for a filter, and replaces the
+recommended button while the owner is reviewing it. Applying or replaying the
+stale recommendation is refused. A fresh recommendation activates the
+current filter, and the smoke checks the resulting page and visible latency.

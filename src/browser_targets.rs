@@ -1,5 +1,9 @@
 //! Operator-reviewed candidates for a read-only Vela decision.
-use crate::{Result, browser, browser_session::Browser, local_decision};
+use crate::{
+    Result, browser,
+    browser_session::{Browser, ReviewedNode},
+    local_decision,
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,6 +16,20 @@ const MAX_TASKS: usize = 8;
 pub(super) struct Policy {
     port: u16,
     tasks: BTreeMap<String, Task>,
+}
+
+pub(super) struct Recommendation {
+    pub(super) payload: Value,
+    pub(super) node: Option<ReviewedNode>,
+}
+
+impl Recommendation {
+    fn abstain(task: &str, reason: &str) -> Self {
+        Self {
+            payload: json!({"task":task,"target":null,"reason":reason}),
+            node: None,
+        }
+    }
 }
 
 pub(super) struct Task {
@@ -163,9 +181,26 @@ impl Policy {
             .map(|target| target.name.as_str())
     }
 
-    pub(super) fn owner_targets(&self) -> Vec<Value> {
+    pub(super) fn grants_activation(&self, task: &str, target: &str) -> bool {
+        self.tasks.get(task).is_some_and(|task| {
+            task.targets
+                .iter()
+                .any(|entry| entry.id == target && entry.button_id.is_some())
+        })
+    }
+
+    pub(super) fn owner_tasks(&self, page: &str) -> Vec<&str> {
         self.tasks
             .iter()
+            .filter(|(_, task)| task.url == page)
+            .map(|(id, _)| id.as_str())
+            .collect()
+    }
+
+    pub(super) fn owner_targets(&self, page: &str) -> Vec<Value> {
+        self.tasks
+            .iter()
+            .filter(|(_, task)| task.url == page)
             .flat_map(|(task_id, task)| {
                 task.targets.iter().filter_map(move |target| {
                     target.button_id.as_ref()?;
@@ -184,6 +219,15 @@ impl Policy {
         task_id: &str,
         timeout: Duration,
     ) -> Result<Value> {
+        Ok(self.review(browser, task_id, timeout).await?.payload)
+    }
+
+    pub(super) async fn review(
+        &self,
+        browser: &mut Browser,
+        task_id: &str,
+        timeout: Duration,
+    ) -> Result<Recommendation> {
         let task = self
             .tasks
             .get(task_id)
@@ -196,16 +240,17 @@ impl Policy {
             .map(|target| (target.id.as_str(), target.description.as_str()))
             .collect();
         if choices.len() < 2 {
-            return Ok(
-                json!({"task":task_id,"target":null,"reason":"insufficient_reviewed_targets"}),
-            );
+            return Ok(Recommendation::abstain(
+                task_id,
+                "insufficient_reviewed_targets",
+            ));
         }
         // The fixed owner intent and descriptions are the only text sent to Vela.
         let decision = local_decision::choose(self.port, &task.intent, &choices, timeout)
             .await
             .map_err(|error| error.to_string())?;
         let Some(id) = decision.choice else {
-            return Ok(json!({"task":task_id,"target":null,"reason":"uncertain"}));
+            return Ok(Recommendation::abstain(task_id, "uncertain"));
         };
         let node = snapshot
             .nodes
@@ -213,9 +258,12 @@ impl Policy {
             .ok_or("Vela chose an unavailable target")?;
         let current = browser.review_targets(task, Some(&id)).await?;
         if current.document != snapshot.document || current.nodes.get(&id) != Some(node) {
-            return Ok(json!({"task":task_id,"target":null,"reason":"target_changed"}));
+            return Ok(Recommendation::abstain(task_id, "target_changed"));
         }
-        Ok(json!({"task":task_id,"target":id,"confidence":decision.confidence}))
+        Ok(Recommendation {
+            node: current.node(&id),
+            payload: json!({"task":task_id,"target":id,"confidence":decision.confidence}),
+        })
     }
 
     pub(super) async fn activate(
@@ -223,6 +271,7 @@ impl Policy {
         browser: &mut Browser,
         task_id: &str,
         target_id: &str,
+        recommended: Option<&ReviewedNode>,
     ) -> Result<Value> {
         let task = self
             .tasks
@@ -233,7 +282,7 @@ impl Policy {
             .iter()
             .find(|target| target.id == target_id && target.button_id.is_some())
             .ok_or("target has no owner activation grant")?;
-        browser.activate_reviewed(task, target).await?;
+        browser.activate_reviewed(task, target, recommended).await?;
         Ok(json!({"activated":true,"task":task_id,"target":target_id}))
     }
 }
@@ -460,8 +509,14 @@ mod tests {
             .remove("button_id");
         let policy = Policy::parse(&serde_json::to_vec(&fixture).unwrap()).unwrap();
         assert_eq!(policy.task_ids().collect::<Vec<_>>(), ["report_summary"]);
-        assert_eq!(policy.owner_targets().len(), 1);
-        assert_eq!(policy.owner_targets()[0]["target"], "summary");
+        let report = "file:///workspace/report.html";
+        assert_eq!(policy.owner_targets(report).len(), 1);
+        assert_eq!(policy.owner_targets(report)[0]["target"], "summary");
+        assert!(
+            policy
+                .owner_targets("file:///workspace/other.html")
+                .is_empty()
+        );
         fixture["tasks"][0]["targets"][0]["role"] = json!("link");
         assert!(Policy::parse(&serde_json::to_vec(&fixture).unwrap()).is_err());
     }

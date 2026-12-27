@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Release review queue</title>
+<style>
+  body { font: 18px system-ui, sans-serif; margin: 40px; color: #13232e; background: #edf3ef; }
+  main { background: white; border-radius: 1rem; padding: 1.25rem; max-width: 40rem; }
+  button { font: inherit; padding: .65rem 1rem; color: #13493c; background: #fff; border: 1px solid #657e75; border-radius: .5rem; }
+  #refresh { position: fixed; top: 24px; right: 24px; }
+</style>
+<main>
+  <h1>Release review queue</h1>
+  <section id="start">
+    <button type="button" id="pending">Open pending queue</button>
+    <button type="button" id="archive">Open release archive</button>
+  </section>
+  <section id="queue" hidden>
+    <button type="button" id="warnings">Show warnings</button>
+    <button type="button" id="all">Show all records</button>
+    <button type="button" id="refresh">Refresh pending list</button>
+  </section>
+  <p id="status" role="status">Ready to review.</p>
+</main>
+<script>
+  const el = (id) => document.getElementById(id);
+  let revision = 1;
+  const note = (message) => { el("status").textContent = message; };
+  el("pending").onclick = () => {
+    el("start").hidden = true;
+    el("queue").hidden = false;
+    note("Pending queue · revision 1");
+  };
+  el("archive").onclick = () => note("Release archive");
+  const showWarnings = () => note(`Warnings filtered · revision ${revision}`);
+  el("warnings").onclick = showWarnings;
+  el("all").onclick = () => note(`All records shown · revision ${revision}`);
+  el("refresh").onclick = () => {
+    revision += 1;
+    const fresh = el("warnings").cloneNode(true);
+    fresh.onclick = showWarnings;
+    el("warnings").replaceWith(fresh);
+    note(`Pending queue refreshed · revision ${revision}`);
+  };
+</script>
+</html>
