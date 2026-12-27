@@ -34,13 +34,13 @@ chmod 0755 "$tmp/agent-computer"
 chmod 0644 "$tmp/LICENSE"
 # Resolve notices relative to this script even when a caller stages the license elsewhere.
 project=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
-for file in THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256; do
+for file in NOTICE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256; do
     [ -s "$project/$file" ] || fail "missing $file"
     cp -- "$project/$file" "$tmp/$file"
     chmod 0644 "$tmp/$file"
 done
 (cd "$tmp" && shasum -a 256 -c THIRD-PARTY-NOTICES.sha256 >/dev/null)
-COPYFILE_DISABLE=1 tar -czf "$tmp/$asset" -C "$tmp" agent-computer LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256
+COPYFILE_DISABLE=1 tar -czf "$tmp/$asset" -C "$tmp" agent-computer LICENSE NOTICE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256
 if command -v sha256sum >/dev/null 2>&1; then sum=$(sha256sum < "$tmp/$asset"); else sum=$(shasum -a 256 < "$tmp/$asset"); fi
 printf '%s  %s\n' "${sum%% *}" "$asset" > "$tmp/$asset.sha256"
 # Use exclusive hard-link creation on the same filesystem to refuse collisions.
