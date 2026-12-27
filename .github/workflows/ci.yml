@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: false
       - run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy
       - run: rustup default 1.88.0
       - name: Cache locked Rust dependencies
@@ -22,8 +25,8 @@ jobs:
           cache-bin: 'false'
           cache-workspace-crates: 'false'
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Verify pinned Platform release helper
-        run: (cd vendor && shasum -a 256 -c soulsteads-platform.sha256)
+      - name: Verify pinned Platform submodule and source snapshots
+        run: bash scripts/verify-platform.sh
       - run: python3 -B tests/release.py
       - run: cargo +1.88.0 fmt --check
       - run: cargo +1.88.0 clippy --locked --all-targets -- -D warnings
