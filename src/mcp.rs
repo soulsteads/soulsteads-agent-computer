@@ -26,6 +26,7 @@ struct AgentComputer {
     job_slot: Arc<Semaphore>,
     browser: Arc<Mutex<BrowserState>>,
     browser_targets: Option<Arc<Policy>>,
+    preferences: crate::settings::Settings,
 }
 
 impl AgentComputer {
@@ -45,6 +46,7 @@ impl AgentComputer {
             job_slot: Arc::new(Semaphore::new(1)),
             browser: Arc::new(Mutex::new(BrowserState::default())),
             browser_targets: None,
+            preferences: Default::default(),
         }
     }
 
@@ -59,6 +61,7 @@ impl AgentComputer {
             job_slot: Arc::new(Semaphore::new(1)),
             browser: Arc::new(Mutex::new(BrowserState::default())),
             browser_targets: None,
+            preferences: Default::default(),
         }
     }
 }
@@ -552,7 +555,11 @@ impl ServerHandler for AgentComputer {
                         "open a browser session and select one reviewed task".into(),
                     )));
                 };
-                return Ok(tool_result(policy.recommend(browser, task).await));
+                return Ok(tool_result(
+                    policy
+                        .recommend(browser, task, self.preferences.decision_timeout)
+                        .await,
+                ));
             }
             return Ok(
                 match interactive(&self.target, &mut state, &request.name, &args).await {
@@ -625,6 +632,7 @@ pub(super) fn serve(
     receipt: Option<Receipt>,
     browser_web: Option<&str>,
     browser_targets: Option<(Policy, bool)>,
+    preferences: crate::settings::Settings,
 ) -> Result<()> {
     workspace.both_owned()?;
     let mut server = AgentComputer::new(
@@ -635,6 +643,7 @@ pub(super) fn serve(
         receipt,
     );
     let mut allow_reviewed_activation = false;
+    server.preferences = preferences;
     if let Some((policy, allow_activation)) = browser_targets {
         server.browser_targets = Some(Arc::new(policy));
         allow_reviewed_activation = allow_activation;
@@ -668,6 +677,7 @@ fn serve_stdio(
                     server.job_slot.clone(),
                     server.browser_targets.clone(),
                     allow_reviewed_activation,
+                    server.preferences,
                 )
                 .await?,
             ),

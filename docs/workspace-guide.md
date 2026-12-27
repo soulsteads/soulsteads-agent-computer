@@ -119,7 +119,30 @@ Use a guest image with `/bin/sh`, `/bin/readlink`, and `/bin/head`. Each command
 
 ## Work with a browser inside the computer
 
-Use a trusted workspace image containing `/usr/bin/chromium`. Check it with `agent-computer browser status example`. For a local `report.html`, use `agent-computer browser render example reports report.html`. Chromium launches with its own named profile under the workspace, renders the local file, and exits. It returns bounded DOM output and uses no remote debugging listener. The browser's sandbox remains enabled; if an image cannot launch with the sandbox, this command reports the failure.
+Use a running workspace built from a trusted image containing `/usr/bin/chromium`.
+Run the browser-specific check before connecting an MCP client.
+
+```bash
+agent-computer browser doctor example
+# For a rootless Docker workspace:
+agent-computer --runtime docker browser doctor example
+```
+
+`browser status` reports the installed version. `browser doctor` also
+opens a blank page and verifies that Chromium renders under the workspace's
+current policy. It reports missing Chromium, common sandbox failures, and
+resource or writable-profile problems. A version alone does not establish
+browser readiness. Some rootless runtime and host combinations prohibit
+the namespaces or operations Chromium itself needs. Use a compatible
+sandboxed setup or the [offline KVM browser preview](microvm.md#use-the-browser-from-an-mcp-client)
+on a supported host. The reviewed viewer currently requires a compatible
+Podman workspace. Container browser diagnostics make no changes to host
+or runtime policy.
+
+For a local `report.html`, use
+`agent-computer browser render example reports report.html`. Chromium
+uses a named profile under the workspace and exits after returning the
+bounded DOM.
 
 For interactive control, pass `--allow-browser` after the workspace name in the MCP arguments. This does not enable the general guest command tool:
 
@@ -163,10 +186,8 @@ not included in this first slice.
 
 Create a sample report and a private host policy in a new directory. Use a
 disposable, running browser-capable workspace for this example.
-Run `agent-computer browser status example` to check for Chromium in the
-guest. If the Chromium pipe closes before opening a page, check whether the
-trusted image can start sandboxed Chromium under your host's rootless
-container policy.
+Run `agent-computer browser doctor example` to check sandboxed Chromium in
+the guest.
 
 ```bash
 agent-computer browser target-demo "$HOME/computer-target-demo"
@@ -195,11 +216,21 @@ Page text, accessible names, URLs, screenshots, and viewer keys stay out of the
 request. The policy uses the local Vela primary deployment on port 8080 by
 default. Set the optional top-level `"port"` to use a different loopback port.
 
-For your own page, edit the [example policy](../examples/browser-targets/targets.json)
-to name the workspace HTML file, task, and two to twelve candidates. Review
-the exact accessible role and name for each candidate using `browser_inspect`
-or Chromium's accessibility inspector. Keep intents and
-descriptions short and use them for low-risk navigation or view changes.
+For your own page, import the HTML into the workspace and let the terminal
+picker find eligible controls on its initial screen. Use a separate browser
+profile for setup and a new policy filename in your private host directory.
+
+```bash
+agent-computer browser target-setup example setup report.html "$HOME/computer-target-demo/my-targets.json"
+```
+
+Type the numbers of two to twelve controls and provide the task intent
+and short descriptions. The picker offers a separate confirmation for
+each eligible button. Run MCP using the newly written policy. Use a
+[policy template](../examples/browser-targets/targets.json) or
+`browser_inspect` to review more tasks or targets outside the initial
+screen. Use the activation grant for low-risk navigation or view changes.
+
 `button_id` is an optional activation grant for a plain native
 `<button type="button">` with that exact DOM ID and label. Leave it absent
 for targets that should only be recommended. Keep the policy outside the
@@ -211,3 +242,16 @@ separate activation flag. It rechecks the selected tab, exact workspace file,
 button identity, availability, and visibility. Use the regular manual controls
 for sensitive actions, ambiguous targets, or content outside the reviewed set.
 Use those controls as well if the page requires a trusted pointer or keyboard event.
+
+### Set viewer and decision timing
+
+```bash
+agent-computer settings init "$HOME/computer-target-demo/preferences.json"
+```
+
+Pass `--settings "$HOME/computer-target-demo/preferences.json"` to the
+same MCP command. The private preferences file accepts `viewer_refresh_ms`
+(250–5000, default 850) and `decision_timeout_ms` (100–12000, default 3000).
+Restart MCP after changing them. The preferences file carries no workspace,
+tool, or activation grants. An enrolled Agent Manager can edit these two
+preferences in the same file.

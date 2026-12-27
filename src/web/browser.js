@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 let key = "", control = null, tab = null, active = false, busy = false, connected = false;
 let polling = null;
 let draftVersion = 0;
+let refreshMs = 850;
 let taskCatalog = "", targetCatalog = "";
 class InputRefused extends Error {}
 class RequestFailed extends Error {}
@@ -29,6 +30,7 @@ async function request(op, args = {}) {
 }
 
 function draw(frame) {
+  if (Number.isInteger(frame.refresh_ms)) refreshMs = frame.refresh_ms;
   if (!frame.manual || frame.epoch !== control) control = null;
   const mine = control !== null;
   active = typeof frame.png === "string" && png.test(frame.png);
@@ -76,7 +78,7 @@ async function loop() {
     catch (error) { if (!busy && error.message !== "Browser busy") setStatus(error.message); }
     finally { polling = null; }
   }
-  setTimeout(loop, 850);
+  setTimeout(loop, refreshMs);
 }
 $("connect").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -90,7 +92,7 @@ $("connect").addEventListener("submit", async (event) => {
     $("viewer").hidden = false;
     setStatus();
     connected = true;
-    setTimeout(loop, 850);
+    setTimeout(loop, refreshMs);
   } catch (error) { key = ""; setStatus(error.message); }
   finally { busy = false; }
 });

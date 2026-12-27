@@ -31,6 +31,7 @@ struct Viewer {
     key: Arc<[u8]>,
     reviewed_targets: Option<Arc<Policy>>,
     allow_reviewed_activation: bool,
+    preferences: crate::settings::Settings,
 }
 
 pub(super) struct RunningViewer(JoinHandle<()>);
@@ -46,6 +47,7 @@ pub(super) async fn start(
     slot: Arc<Semaphore>,
     reviewed_targets: Option<Arc<Policy>>,
     allow_reviewed_activation: bool,
+    preferences: crate::settings::Settings,
 ) -> Result<RunningViewer> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -80,6 +82,7 @@ pub(super) async fn start(
         key: key.into_bytes().into(),
         reviewed_targets,
         allow_reviewed_activation,
+        preferences,
     };
     let app = Router::new()
         .route("/", get(index))
@@ -183,8 +186,10 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
             if let Some(browser) = state.live.as_mut() {
                 let tab = browser.list_tabs()?["active_tab"].clone();
                 let png = browser.screenshot().await?;
-                let mut frame =
-                    json!({"png":png,"tab":tab,"manual":controlled,"epoch":state.epoch});
+                let mut frame = json!({
+                    "png":png,"tab":tab,"manual":controlled,"epoch":state.epoch,
+                    "refresh_ms":viewer.preferences.viewer_refresh_ms,
+                });
                 if controlled && let Some(policy) = &viewer.reviewed_targets {
                     frame["reviewed_tasks"] = json!(policy.task_ids().collect::<Vec<_>>());
                     if viewer.allow_reviewed_activation {
@@ -269,7 +274,9 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                     if !action.as_object().is_some_and(|args| args.len() == 4) {
                         return Err("Invalid reviewed browser task request".into());
                     }
-                    policy.recommend(browser, task).await
+                    policy
+                        .recommend(browser, task, viewer.preferences.decision_timeout)
+                        .await
                 }
                 _ => unreachable!(),
             }

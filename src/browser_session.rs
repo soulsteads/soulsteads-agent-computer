@@ -32,8 +32,8 @@ const STOP_TARGET_REVIEW: &str = r#"(() => {
 // Run in Chromium's isolated world against the exact DOM object from the AX
 // tree. Only a boolean leaves the page. Checking and activating are synchronous
 // so a guest event cannot substitute a different element between the two.
-const CHECK_TARGET: &str = r#"function (url, buttonId, name, activate) {
-    if (activate) {
+const CHECK_TARGET: &str = r#"function (url, buttonId, name, mode) {
+    if (mode === 2) {
         const review = globalThis.agentComputerReview;
         if (!review || review.changed || review.observer.takeRecords().length) return false;
         review.observer.disconnect();
@@ -50,7 +50,7 @@ const CHECK_TARGET: &str = r#"function (url, buttonId, name, activate) {
     const y = rect.top + rect.height / 2;
     if (rect.width <= 0 || rect.height <= 0 || x < 0 || y < 0 ||
         x >= innerWidth || y >= innerHeight || !this.contains(document.elementFromPoint(x, y))) return false;
-    if (!activate) return true;
+    if (mode === 0) return true;
     if (!(this instanceof HTMLButtonElement) || this.type !== 'button' ||
         this.id !== buttonId || (this.hasAttribute('role') && this.getAttribute('role') !== 'button') ||
         this.hasAttribute('aria-labelledby') || this.childElementCount !== 0 ||
@@ -60,7 +60,7 @@ const CHECK_TARGET: &str = r#"function (url, buttonId, name, activate) {
     for (const pseudo of ['::before', '::after']) {
         if (!['normal', 'none'].includes(getComputedStyle(this, pseudo).content)) return false;
     }
-    HTMLButtonElement.prototype.click.call(this);
+    if (mode === 2) HTMLButtonElement.prototype.click.call(this);
     return true;
 }"#;
 
@@ -74,6 +74,13 @@ pub(super) struct Document {
 pub(super) struct ReviewSnapshot {
     pub(super) document: Document,
     pub(super) nodes: BTreeMap<String, u64>,
+}
+
+#[derive(Clone, Copy)]
+enum TargetCheck {
+    Visible = 0,
+    NativeButton = 1,
+    Activate = 2,
 }
 
 struct Tab {
@@ -146,7 +153,13 @@ impl Browser {
             next_tab: 1,
             healthy: true,
         };
-        session.open_tab(file).await?;
+        session.open_tab(file).await.map_err(|error| {
+            if error.contains("pipe") || error.contains("exited") {
+                format!("{error}; run agent-computer browser doctor for sandbox diagnostics")
+            } else {
+                error
+            }
+        })?;
         Ok(session)
     }
 
@@ -468,7 +481,7 @@ impl Browser {
         {
             if let Some(node) = unique_reviewed_node(&tree, target)
                 && self
-                    .check_target(&task.url, target, context, node, false)
+                    .check_target(&task.url, target, context, node, TargetCheck::Visible)
                     .await?
             {
                 nodes.insert(target.id.clone(), node);
@@ -480,13 +493,73 @@ impl Browser {
         Ok(ReviewSnapshot { document, nodes })
     }
 
+    pub(super) async fn target_candidates(&mut self, url: &str) -> Result<Vec<ReviewedTarget>> {
+        let document = self.reviewed_document(url).await?;
+        let context = self.review_context(&document).await?;
+        let tree = self.review_tree(&document).await?;
+        let mut candidates = Vec::new();
+        for ax in &tree {
+            if ax["ignored"].as_bool() != Some(false) {
+                continue;
+            }
+            let (Some(role), Some(name)) =
+                (ax["role"]["value"].as_str(), ax["name"]["value"].as_str())
+            else {
+                continue;
+            };
+            if !crate::browser_targets::reviewed_role(role)
+                || !crate::browser_targets::safe_label(name)
+            {
+                continue;
+            }
+            let mut candidate = ReviewedTarget::candidate(role, name);
+            let Some(node) = unique_reviewed_node(&tree, &candidate) else {
+                continue;
+            };
+            if !self
+                .check_target(url, &candidate, context, node, TargetCheck::Visible)
+                .await?
+            {
+                continue;
+            }
+            if role == "button" {
+                let node_desc = self
+                    .call("DOM.describeNode", json!({"backendNodeId":node}), true)
+                    .await?;
+                if node_desc["node"]["nodeName"].as_str() == Some("BUTTON")
+                    && let Some(button_id) = node_desc["node"]["attributes"]
+                        .as_array()
+                        .and_then(|attrs| attrs.chunks_exact(2).find(|pair| pair[0] == "id"))
+                        .and_then(|pair| pair[1].as_str())
+                        .filter(|id| crate::browser_targets::safe_button_id(id))
+                {
+                    candidate.button_id = Some(button_id.to_owned());
+                    if !self
+                        .check_target(url, &candidate, context, node, TargetCheck::NativeButton)
+                        .await?
+                    {
+                        candidate.button_id = None;
+                    }
+                }
+            }
+            candidates.push(candidate);
+            if candidates.len() == 24 {
+                break;
+            }
+        }
+        if self.reviewed_document(url).await? != document {
+            return Err("the reviewed browser document changed".into());
+        }
+        Ok(candidates)
+    }
+
     async fn check_target(
         &mut self,
         url: &str,
         target: &ReviewedTarget,
         context: u64,
         node: u64,
-        activate: bool,
+        check: TargetCheck,
     ) -> Result<bool> {
         let resolved = self.call(
             "DOM.resolveNode",
@@ -505,7 +578,7 @@ impl Browser {
             json!(url),
             json!(target.button_id),
             json!(target.name),
-            json!(activate),
+            json!(check as u8),
         ];
         let result = self
             .call(
@@ -523,7 +596,7 @@ impl Browser {
                 .await;
         }
         let result = result?;
-        if result.get("exceptionDetails").is_some() && activate {
+        if result.get("exceptionDetails").is_some() && matches!(check, TargetCheck::Activate) {
             return Err(
                 "Chromium did not confirm activation; inspect the page before retrying".into(),
             );
@@ -550,7 +623,7 @@ impl Browser {
             let tree = self.review_tree(&document).await?;
             let node = unique_reviewed_node(&tree, target)
                 .ok_or("reviewed target is unavailable or ambiguous")?;
-            self.check_target(&task.url, target, context, node, true)
+            self.check_target(&task.url, target, context, node, TargetCheck::Activate)
                 .await
         }
         .await;

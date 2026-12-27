@@ -15,6 +15,7 @@ mod job_receipt;
 mod mcp;
 mod microvm;
 mod runtime;
+mod settings;
 
 use runtime::Runtime;
 
@@ -42,12 +43,15 @@ Usage (prefix a command with --runtime docker to use rootless Docker):
   agent-computer job run <receipt-dir> <workspace> <job-id> -- <command> [args...]
   agent-computer job status <receipt-dir> <workspace> <job-id>
   agent-computer mcp <workspace> [--allow-exec] [--allow-browser] [--browser-web <new-key-file>] [--read-artifact <filename>] [--read-job <receipt-dir> <job-id>]
-    [--vela-browser-targets <private-json-file>] [--allow-reviewed-browser-activation]
+    [--settings <private-json-file>] [--vela-browser-targets <private-json-file>] [--allow-reviewed-browser-activation]
+  agent-computer settings init <new-private-json-file>
   agent-computer artifact read <workspace> <filename>
   agent-computer artifact export <workspace> <filename> > local-file
   agent-computer artifact import <workspace> <filename> [--binary] < local-file
   agent-computer browser status <workspace>
+  agent-computer browser doctor <workspace>
   agent-computer browser render <workspace> <profile> <file.html>
+  agent-computer browser target-setup <workspace> <profile> <file.html> <new-private-policy>
   agent-computer browser target-demo <new-private-directory>
 
 Preload a trusted image with /bin/sleep and /bin/timeout before init (Docker also needs /bin/chown). Nothing is pulled implicitly.
@@ -408,6 +412,7 @@ fn run(args: &[String]) -> Result<u8> {
             let mut browser_web = None;
             let mut browser_target_policy = None;
             let mut allow_reviewed_activation = false;
+            let mut preferences = None;
             let mut artifact = None;
             let mut read_job = None;
             let mut flags = flags.iter().copied();
@@ -431,6 +436,10 @@ fn run(args: &[String]) -> Result<u8> {
                     }
                     "--allow-reviewed-browser-activation" if !allow_reviewed_activation => {
                         allow_reviewed_activation = true;
+                    }
+                    "--settings" if preferences.is_none() => {
+                        preferences =
+                            Some(flags.next().ok_or("--settings needs a private JSON file")?);
                     }
                     "--read-artifact" if artifact.is_none() => {
                         let name = flags.next().ok_or("--read-artifact needs a filename")?;
@@ -473,6 +482,10 @@ fn run(args: &[String]) -> Result<u8> {
             let browser_target_policy = browser_target_policy
                 .map(browser_targets::Policy::load)
                 .transpose()?;
+            let preferences = preferences
+                .map(settings::Settings::load)
+                .transpose()?
+                .unwrap_or_default();
             let workspace = Workspace::new(id, runtime)?;
             let receipt = read_job
                 .map(|(dir, job)| job_receipt::Receipt::new(dir, &workspace, job))
@@ -486,6 +499,7 @@ fn run(args: &[String]) -> Result<u8> {
                 receipt,
                 browser_web,
                 browser_target_policy.map(|policy| (policy, allow_reviewed_activation)),
+                preferences,
             )?;
         }
         ["artifact", "import", id, name] | ["artifact", "import", id, name, "--binary"] => {
@@ -532,8 +546,21 @@ fn run(args: &[String]) -> Result<u8> {
             runtime.doctor()?;
             return print_guest(browser::render(&workspace, profile, file)?);
         }
+        ["browser", "doctor", id] => {
+            let workspace = Workspace::new(id, runtime)?;
+            runtime.doctor()?;
+            browser::doctor(&workspace)?;
+        }
         #[cfg(unix)]
         ["browser", "target-demo", directory] => browser_targets::write_demo(directory)?,
+        #[cfg(unix)]
+        ["browser", "target-setup", id, profile, file, output] => {
+            let workspace = Workspace::new(id, runtime)?;
+            runtime.doctor()?;
+            browser_targets::setup(&workspace, profile, file, output)?;
+        }
+        #[cfg(unix)]
+        ["settings", "init", path] => settings::init(path)?,
         ["job", "status", root, id, job] => {
             let workspace = Workspace::new(id, runtime)?;
             println!(

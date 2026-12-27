@@ -284,8 +284,8 @@ else:
             '  *"index .Labels "*"soulsteads-ac-example-data ") echo example;;\n'
             '  "container inspect --format {{.State.Running}} soulsteads-ac-example ") echo true;;\n'
             '  "exec --user=1000:1000 --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /bin/echo mcp-ok ") echo mcp-ok;;\n'
-            '  "exec --user=1000:1000 --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /usr/bin/chromium --version ") echo "Chromium fixture";;\n'
-            '  "exec --user=1000:1000 --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /usr/bin/chromium --headless --no-first-run --dump-dom --user-data-dir=/workspace/.agent-computer-browser/test file:///workspace/report.html ") echo "<p>report</p>";;\n'
+            '  "exec --user=1000:1000 --env=HOME=/workspace --env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config --env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /usr/bin/chromium --version ") echo "Chromium fixture";;\n'
+            '  "exec --user=1000:1000 --env=HOME=/workspace --env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config --env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /usr/bin/chromium --headless --no-first-run --dump-dom --user-data-dir=/workspace/.agent-computer-browser/test file:///workspace/report.html ") echo "<p>report</p>";;\n'
             '  *) printf "%s" "$*" >&2; exit 42;;\nesac\n'
         )
         p.chmod(0o700)

@@ -1,5 +1,5 @@
 //! Agent Computer's first browser slice: an offline, sandboxed Chromium run.
-use super::{GuestResult, Result, Workspace, guest_exec};
+use super::{GuestResult, Result, Workspace};
 use std::process::Command;
 
 #[derive(Clone)]
@@ -25,16 +25,20 @@ impl Target {
                     return Err("start the assigned workspace before opening Chromium".into());
                 }
                 let mut command = w.runtime.command()?;
-                command.args([
-                    "exec",
-                    "-i",
-                    "--user=1000:1000",
-                    "--env=HOME=/workspace",
-                    "--env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config",
-                    "--env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache",
-                    "--workdir=/workspace",
-                    &w.container,
-                ]);
+                command
+                    .arg("exec")
+                    .args(_interactive.then_some("-i"))
+                    .args([
+                        "--user=1000:1000",
+                        "--env=HOME=/workspace",
+                        "--env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config",
+                        "--env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache",
+                        "--workdir=/workspace",
+                        &w.container,
+                    ]);
+                if !_interactive {
+                    command.args(["/bin/timeout", "-k", "2", "30"]);
+                }
                 Ok(command)
             }
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -84,15 +88,9 @@ impl Target {
     }
 
     fn run(&self, argv: &[&str]) -> Result<GuestResult> {
-        match self {
-            Self::Container(w) => guest_exec(w, argv),
-            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-            Self::MicrovmGuest => {
-                let mut cmd = guest_command(false);
-                cmd.args(argv);
-                super::capture_workspace_command(cmd, None, super::MAX_OUTPUT)
-            }
-        }
+        let mut cmd = self.command(false)?;
+        cmd.args(argv);
+        super::capture_workspace_command(cmd, None, super::MAX_OUTPUT)
     }
 }
 
@@ -124,6 +122,48 @@ pub(super) fn probe(w: &Workspace) -> Result<GuestResult> {
 
 pub(super) fn probe_at(w: &Target) -> Result<GuestResult> {
     w.run(&[CHROMIUM, "--version"])
+}
+
+pub(super) fn doctor(workspace: &Workspace) -> Result<()> {
+    let target = Target::Container(workspace.clone());
+    let version = probe_at(&target)?;
+    if version.code != 0 {
+        return Err("Chromium is missing or could not start. Check that the trusted workspace image provides /usr/bin/chromium.".into());
+    }
+    let result = target.run(&[
+        "/bin/sh",
+        "-c",
+        r#"set -eu
+profile=$(/bin/mktemp -d /workspace/.chromium-check.XXXXXXXX)
+trap '/bin/rm -rf -- "$profile"' EXIT
+/usr/bin/chromium --headless --no-first-run --disable-background-networking --user-data-dir="$profile" --dump-dom about:blank"#,
+    ])?;
+    let stdout = String::from_utf8_lossy(&result.out);
+    let stderr = String::from_utf8_lossy(&result.err);
+    if result.code == 0 && stdout.contains("<html") {
+        println!("Ready: Chromium rendered a page with the workspace's current sandbox policy.");
+        return Ok(());
+    }
+    let issue = if stderr.contains("sys_chroot(") {
+        "Chromium could not create its namespace sandbox. The current container policy denied a required chroot inside it."
+    } else if stderr.contains("No usable sandbox")
+        || stderr.contains("Failed to move to new namespace")
+    {
+        "Chromium could not create its namespace sandbox under the current container and host policy."
+    } else if stderr.contains("pthread_create")
+        || stderr.contains("Resource temporarily unavailable")
+    {
+        "Chromium could not create the processes or threads it needs under the workspace's resource limits."
+    } else if stderr.contains("chrome_crashpad_handler") || stderr.contains("Permission denied") {
+        "Chromium could not open writable configuration or profile storage in the workspace."
+    } else if matches!(result.code, 124 | 137 | 143) {
+        "Chromium did not finish the startup check. Check the workspace's memory, process limits and image."
+    } else {
+        "Chromium did not render a page in this workspace. Check the trusted image and rootless runtime configuration."
+    };
+    Err(format!(
+        "{issue} See the browser setup guide for sandboxed container and KVM options."
+    ))
 }
 
 pub(super) fn local_file(file: &str) -> Result<String> {
