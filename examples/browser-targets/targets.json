@@ -1,0 +1,25 @@
+{
+  "tasks": [
+    {
+      "id": "report_summary",
+      "page": "report.html",
+      "intent": "Open the summary panel to see the totals at a glance.",
+      "targets": [
+        {
+          "id": "summary",
+          "role": "button",
+          "name": "Show summary",
+          "button_id": "summary",
+          "description": "Open the short summary panel with aggregate totals."
+        },
+        {
+          "id": "details",
+          "role": "button",
+          "name": "Show details",
+          "button_id": "details",
+          "description": "Open the detailed breakdown and individual group counts."
+        }
+      ]
+    }
+  ]
+}

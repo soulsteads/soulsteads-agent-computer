@@ -8,6 +8,7 @@ mod local_decision;
 mod artifact;
 mod browser;
 mod browser_session;
+mod browser_targets;
 #[cfg(target_os = "linux")]
 mod browser_web;
 mod job_receipt;
@@ -41,11 +42,13 @@ Usage (prefix a command with --runtime docker to use rootless Docker):
   agent-computer job run <receipt-dir> <workspace> <job-id> -- <command> [args...]
   agent-computer job status <receipt-dir> <workspace> <job-id>
   agent-computer mcp <workspace> [--allow-exec] [--allow-browser] [--browser-web <new-key-file>] [--read-artifact <filename>] [--read-job <receipt-dir> <job-id>]
+    [--vela-browser-targets <private-json-file>] [--allow-reviewed-browser-activation]
   agent-computer artifact read <workspace> <filename>
   agent-computer artifact export <workspace> <filename> > local-file
   agent-computer artifact import <workspace> <filename> [--binary] < local-file
   agent-computer browser status <workspace>
   agent-computer browser render <workspace> <profile> <file.html>
+  agent-computer browser target-demo <new-private-directory>
 
 Preload a trusted image with /bin/sleep and /bin/timeout before init (Docker also needs /bin/chown). Nothing is pulled implicitly.
 Workspace names use up to 32 lowercase ASCII letters, digits, or hyphens.";
@@ -403,6 +406,8 @@ fn run(args: &[String]) -> Result<u8> {
             let mut allow_exec = false;
             let mut allow_browser = false;
             let mut browser_web = None;
+            let mut browser_target_policy = None;
+            let mut allow_reviewed_activation = false;
             let mut artifact = None;
             let mut read_job = None;
             let mut flags = flags.iter().copied();
@@ -416,6 +421,16 @@ fn run(args: &[String]) -> Result<u8> {
                                 .next()
                                 .ok_or("--browser-web needs a new key-file path")?,
                         );
+                    }
+                    "--vela-browser-targets" if browser_target_policy.is_none() => {
+                        browser_target_policy = Some(
+                            flags
+                                .next()
+                                .ok_or("--vela-browser-targets needs a private JSON file")?,
+                        );
+                    }
+                    "--allow-reviewed-browser-activation" if !allow_reviewed_activation => {
+                        allow_reviewed_activation = true;
                     }
                     "--read-artifact" if artifact.is_none() => {
                         let name = flags.next().ok_or("--read-artifact needs a filename")?;
@@ -447,6 +462,17 @@ fn run(args: &[String]) -> Result<u8> {
                         .into(),
                 );
             }
+            if browser_target_policy.is_some() && !allow_browser {
+                return Err("--vela-browser-targets requires --allow-browser".into());
+            }
+            if allow_reviewed_activation
+                && (browser_web.is_none() || browser_target_policy.is_none())
+            {
+                return Err("--allow-reviewed-browser-activation requires --browser-web and --vela-browser-targets".into());
+            }
+            let browser_target_policy = browser_target_policy
+                .map(browser_targets::Policy::load)
+                .transpose()?;
             let workspace = Workspace::new(id, runtime)?;
             let receipt = read_job
                 .map(|(dir, job)| job_receipt::Receipt::new(dir, &workspace, job))
@@ -459,6 +485,7 @@ fn run(args: &[String]) -> Result<u8> {
                 artifact,
                 receipt,
                 browser_web,
+                browser_target_policy.map(|policy| (policy, allow_reviewed_activation)),
             )?;
         }
         ["artifact", "import", id, name] | ["artifact", "import", id, name, "--binary"] => {
@@ -505,6 +532,8 @@ fn run(args: &[String]) -> Result<u8> {
             runtime.doctor()?;
             return print_guest(browser::render(&workspace, profile, file)?);
         }
+        #[cfg(unix)]
+        ["browser", "target-demo", directory] => browser_targets::write_demo(directory)?,
         ["job", "status", root, id, job] => {
             let workspace = Workspace::new(id, runtime)?;
             println!(

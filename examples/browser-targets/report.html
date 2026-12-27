@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo report</title>
+<style>
+  body { color: #172b3b; background: #edf3ef; font: 1.1rem system-ui; margin: 4rem; }
+  main { background: white; max-width: 42rem; padding: 2rem; border-radius: 1rem; }
+  button { font: inherit; color: #14564b; background: #fff; border: 1px solid #48776d;
+    padding: .7rem 1rem; border-radius: .5rem; margin-right: .5rem; cursor: pointer; }
+  p[role=status] { margin-bottom: 0; font-weight: 600; }
+</style>
+<main>
+  <h1>Demo report</h1>
+  <button type="button" id="summary">Show summary</button>
+  <button type="button" id="details">Show details</button>
+  <p id="panel" role="status">Choose a view to read this sample report.</p>
+</main>
+<script>
+  const panel = document.getElementById("panel");
+  const panels = {
+    summary: "Summary view · 12 records checked",
+    details: "Details view · 12 records, 2 groups, 0 errors"
+  };
+  for (const [id, text] of Object.entries(panels)) {
+    document.getElementById(id).addEventListener("click", () => { panel.textContent = text; });
+  }
+</script>
+</html>

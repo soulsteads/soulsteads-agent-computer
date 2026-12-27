@@ -29,6 +29,9 @@ impl Target {
                     "exec",
                     "-i",
                     "--user=1000:1000",
+                    "--env=HOME=/workspace",
+                    "--env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config",
+                    "--env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache",
                     "--workdir=/workspace",
                     &w.container,
                 ]);

@@ -40,3 +40,17 @@ bin="$PWD/target/debug/agent-computer"
 ```
 
 The SDK checks tab routing, focus, typing, key presses, and viewport PNG dimensions and pixels before and after typing and switching tabs without enabling guest commands. The test double supplies synthetic frames to exercise the SDK path when Pillow is installed. A static screenshot fails the direct Chromium test’s negative control. Only a run in the actual Chromium-capable workspace qualifies an engine.
+
+Run the reviewed-target browser smoke with local Vela on port 8080 and a
+browser-capable disposable Podman workspace. Install Playwright in the test
+environment and provide its module path using `PLAYWRIGHT_MODULE` if needed.
+
+```bash
+node tests/browser-targets-smoke.mjs "$PWD/target/debug/agent-computer" browser-qa
+```
+
+The smoke creates the policy through the demo command, opens the Chromium
+page via MCP, and goes through the authenticated owner viewer in Playwright.
+It times the recommendation and the new decoded screenshot, verifies that
+recommendation left the page unchanged, and checks the updated accessible
+text after handback.

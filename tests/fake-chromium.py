@@ -5,11 +5,14 @@ import struct
 import sys
 import zlib
 
-assert sys.argv[1:7] == [
-    "--user=1000:1000", "--workdir=/workspace", "soulsteads-ac-example",
+assert sys.argv[1:10] == [
+    "--user=1000:1000", "--env=HOME=/workspace",
+    "--env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config",
+    "--env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache",
+    "--workdir=/workspace", "soulsteads-ac-example",
     "/bin/sh", "-c", 'exec "$@" 3<&0 4>&1 1>&2',
 ]
-assert sys.argv[7:14] == [
+assert sys.argv[10:17] == [
     "agent-computer-browser", "/usr/bin/chromium", "--headless", "--no-first-run",
     "--remote-debugging-pipe", "--user-data-dir=/workspace/.agent-computer-browser/test", "about:blank",
 ]

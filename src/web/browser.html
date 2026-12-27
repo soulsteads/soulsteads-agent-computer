@@ -19,10 +19,25 @@
     <input id="secret" type="password" required maxlength="64" autocomplete="off" spellcheck="false">
     <button type="submit">Connect</button>
   </form>
+  <p id="status" role="status" aria-live="polite"></p>
   <section id="viewer" hidden aria-label="Workspace browser">
     <div class="toolbar">
       <button id="take" type="button" disabled>Take control</button>
       <button id="return" type="button" disabled>Return to agent</button>
+    </div>
+    <div id="recommend" class="toolbar" hidden>
+      <label for="reviewed-task">Reviewed task</label>
+      <select id="reviewed-task">
+        <option value="">Choose a task</option>
+      </select>
+      <button id="recommend-reviewed" type="button" disabled>Ask Vela</button>
+    </div>
+    <div id="reviewed" class="toolbar" hidden>
+      <label for="reviewed-target">Reviewed button</label>
+      <select id="reviewed-target">
+        <option value="">Choose a button</option>
+      </select>
+      <button id="activate-reviewed" type="button" disabled>Activate button</button>
     </div>
     <div id="stage">
       <p id="empty">Waiting for the agent to open a page…</p>
@@ -40,7 +55,6 @@
       </div>
     </form>
   </section>
-  <p id="status" role="status" aria-live="polite"></p>
 </main>
 </body>
 </html>

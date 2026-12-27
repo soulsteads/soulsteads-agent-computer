@@ -4,7 +4,9 @@ const $ = (id) => document.getElementById(id);
 let key = "", control = null, tab = null, active = false, busy = false, connected = false;
 let polling = null;
 let draftVersion = 0;
+let taskCatalog = "", targetCatalog = "";
 class InputRefused extends Error {}
+class RequestFailed extends Error {}
 const png = /^iVBORw0KGgo[A-Za-z0-9+/=]+$/;
 const supported = new Set(["Tab", "Shift+Tab", "Enter", "Escape", "ArrowLeft", "ArrowRight",
   "ArrowUp", "ArrowDown", "Home", "End", "Backspace", "Delete"]);
@@ -21,7 +23,7 @@ async function request(op, args = {}) {
     let message = "The browser viewer is unavailable.";
     try { message = (await result.json()).error || message; } catch {}
     if (result.status === 409 && message === "Browser busy") throw new InputRefused(message);
-    throw new Error(message);
+    throw new RequestFailed(message);
   }
   return result.json();
 }
@@ -39,6 +41,29 @@ function draw(frame) {
   $("take").disabled = !active || mine;
   $("return").disabled = !mine;
   $("input").hidden = !mine || !active;
+  const tasks = mine && active ? frame.reviewed_tasks : null;
+  $("recommend").hidden = !tasks?.length;
+  if (tasks?.length && JSON.stringify(tasks) !== taskCatalog) {
+    taskCatalog = JSON.stringify(tasks);
+    const select = $("reviewed-task");
+    select.replaceChildren(new Option("Choose a task", ""));
+    for (const task of tasks) select.add(new Option(task.replaceAll("_", " "), task));
+    select.value = tasks.length === 1 ? tasks[0] : "";
+    $("recommend-reviewed").disabled = !select.value;
+  }
+  const reviewed = mine && active ? frame.reviewed_targets : null;
+  $("reviewed").hidden = !reviewed?.length;
+  if (reviewed?.length && JSON.stringify(reviewed) !== targetCatalog) {
+    targetCatalog = JSON.stringify(reviewed);
+    const select = $("reviewed-target");
+    select.replaceChildren(new Option("Choose a button", ""));
+    for (const {task, target, name, page} of reviewed) {
+      const file = page.split("/").at(-1);
+      select.add(new Option(`${name} · ${file} · ${task}/${target}`, `${task}/${target}`));
+    }
+    $("activate-reviewed").disabled = true;
+  }
+  if (!mine) taskCatalog = targetCatalog = "";
   document.body.dataset.manual = String(mine);
 }
 
@@ -79,16 +104,34 @@ async function act(op, args = {}, onAcknowledged = null) {
   $("viewer").setAttribute("aria-busy", "true");
   let acknowledged = false;
   try {
+    if (op === "recommend_reviewed") setStatus("Asking Vela…");
     if (polling) await polling.catch(() => {});
     const result = await request(op, target);
     acknowledged = true;
     if (onAcknowledged) onAcknowledged();
     if (op === "take") control = result.epoch;
     if (op === "return") { control = null; $("typed").value = ""; }
-    await refresh();
-    setStatus();
+    if (op === "recommend_reviewed") {
+      if ($("reviewed-task").value !== result.task) return;
+      const selection = $("reviewed-target");
+      selection.value = result.target ? `${result.task}/${result.target}` : "";
+      $("activate-reviewed").disabled = !selection.value;
+      const messages = {
+        insufficient_reviewed_targets: "Fewer than two reviewed targets are available.",
+        target_changed: "The recommended target changed. Inspect the page before trying again.",
+        uncertain: "Vela could not choose a target.",
+      };
+      setStatus(result.target ? `Vela recommends ${result.target}.` : messages[result.reason] || "No recommendation.");
+    } else {
+      await refresh();
+      setStatus(op === "activate_reviewed" ? "Reviewed button activated." : "");
+    }
   } catch (error) {
-    if (!onAcknowledged) setStatus(error.message);
+    if (op === "activate_reviewed" && acknowledged) setStatus("Reviewed button activated. The view could not refresh.");
+    else if (op === "activate_reviewed" && !(error instanceof RequestFailed || error instanceof InputRefused)) {
+      setStatus("Could not confirm activation. Check the page before trying again.");
+    }
+    else if (!onAcknowledged) setStatus(error.message);
     else if (acknowledged) setStatus("Text was sent, but the view could not refresh.");
     else if (error instanceof InputRefused) setStatus(`${error.message} Text was not sent; your draft is still here.`);
     else setStatus("Could not confirm delivery. Check the page before sending again.");
@@ -97,6 +140,24 @@ async function act(op, args = {}, onAcknowledged = null) {
 }
 $("take").onclick = () => act("take");
 $("return").onclick = () => act("return");
+$("reviewed-task").addEventListener("change", (event) => {
+  $("recommend-reviewed").disabled = !event.currentTarget.value;
+  $("reviewed-target").value = "";
+  $("activate-reviewed").disabled = true;
+  setStatus();
+});
+$("recommend-reviewed").onclick = () => {
+  const task = $("reviewed-task").value;
+  if (task) return act("recommend_reviewed", {task});
+};
+$("reviewed-target").addEventListener("change", (event) => {
+  $("activate-reviewed").disabled = !event.currentTarget.value;
+  setStatus();
+});
+$("activate-reviewed").onclick = () => {
+  const [task, target] = $("reviewed-target").value.split("/");
+  if (task && target) return act("activate_reviewed", {task, target});
+};
 $("screen").onclick = (event) => {
   if (!active || control === null) return;
   const rect = event.currentTarget.getBoundingClientRect();

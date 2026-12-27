@@ -1,7 +1,7 @@
 //! The official MCP Rust SDK owns protocol negotiation and stdio framing.
 use super::{
-    GuestResult, Result, Workspace, artifact, browser, browser_session::Browser, guest_exec,
-    job_receipt::Receipt,
+    GuestResult, Result, Workspace, artifact, browser, browser_session::Browser,
+    browser_targets::Policy, guest_exec, job_receipt::Receipt,
 };
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
@@ -25,6 +25,7 @@ struct AgentComputer {
     receipt: Option<Arc<Receipt>>,
     job_slot: Arc<Semaphore>,
     browser: Arc<Mutex<BrowserState>>,
+    browser_targets: Option<Arc<Policy>>,
 }
 
 impl AgentComputer {
@@ -43,6 +44,7 @@ impl AgentComputer {
             receipt: receipt.map(Arc::new),
             job_slot: Arc::new(Semaphore::new(1)),
             browser: Arc::new(Mutex::new(BrowserState::default())),
+            browser_targets: None,
         }
     }
 
@@ -56,6 +58,7 @@ impl AgentComputer {
             receipt: None,
             job_slot: Arc::new(Semaphore::new(1)),
             browser: Arc::new(Mutex::new(BrowserState::default())),
+            browser_targets: None,
         }
     }
 }
@@ -84,6 +87,7 @@ const INTERACTIVE_TOOLS: [&str; 13] = [
     "browser_tab_select",
     "browser_tab_close",
 ];
+const RECOMMEND_TARGET: &str = "browser_recommend_target";
 
 fn browser_tool(
     name: &str,
@@ -455,12 +459,25 @@ impl ServerHandler for AgentComputer {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> std::result::Result<ListToolsResult, McpError> {
-        Ok(ListToolsResult::with_all_items(tools(
+        let mut list = tools(
             self.allow_exec,
             self.allow_browser,
             self.artifact.is_some(),
             self.receipt.is_some(),
-        )))
+        );
+        if self.allow_browser
+            && let Some(policy) = &self.browser_targets
+        {
+            let tool = browser_tool(
+                RECOMMEND_TARGET,
+                "Ask local Vela to recommend a reviewed target for a configured task on the active workspace page. May abstain. This tool cannot activate a target.",
+                json!({"task":{"type":"string","enum":policy.task_ids().collect::<Vec<_>>()}}),
+                &["task"],
+                true,
+            );
+            list.push(serde_json::from_value(tool).expect("browser target tool schema"));
+        }
+        Ok(ListToolsResult::with_all_items(list))
     }
 
     async fn call_tool(
@@ -504,7 +521,12 @@ impl ServerHandler for AgentComputer {
                 Err(error) => tool_result(Err(error)),
             });
         }
-        if self.allow_browser && INTERACTIVE_TOOLS.contains(&request.name.as_ref()) {
+        let recommend = (request.name == RECOMMEND_TARGET)
+            .then_some(self.browser_targets.as_deref())
+            .flatten();
+        if self.allow_browser
+            && (recommend.is_some() || INTERACTIVE_TOOLS.contains(&request.name.as_ref()))
+        {
             let Ok(_permit) = self.job_slot.clone().try_acquire_owned() else {
                 return Ok(tool_result(Err(
                     "a workspace operation is already in progress".into(),
@@ -516,6 +538,22 @@ impl ServerHandler for AgentComputer {
                 )));
             };
             let args = Value::Object(request.arguments.unwrap_or_default());
+            if let Some(policy) = recommend {
+                if state.manual_epoch.is_some() {
+                    return Ok(tool_result(Err(
+                        "browser is controlled by the operator; wait for explicit handback".into(),
+                    )));
+                }
+                let task = args["task"]
+                    .as_str()
+                    .filter(|_| args.as_object().is_some_and(|args| args.len() == 1));
+                let (Some(task), Some(browser)) = (task, state.live.as_mut()) else {
+                    return Ok(tool_result(Err(
+                        "open a browser session and select one reviewed task".into(),
+                    )));
+                };
+                return Ok(tool_result(policy.recommend(browser, task).await));
+            }
             return Ok(
                 match interactive(&self.target, &mut state, &request.name, &args).await {
                     Ok(result) => result,
@@ -586,28 +624,36 @@ pub(super) fn serve(
     artifact: Option<String>,
     receipt: Option<Receipt>,
     browser_web: Option<&str>,
+    browser_targets: Option<(Policy, bool)>,
 ) -> Result<()> {
     workspace.both_owned()?;
-    serve_stdio(
-        AgentComputer::new(
-            workspace.clone(),
-            allow_exec,
-            allow_browser,
-            artifact,
-            receipt,
-        ),
-        browser_web,
-    )
+    let mut server = AgentComputer::new(
+        workspace.clone(),
+        allow_exec,
+        allow_browser,
+        artifact,
+        receipt,
+    );
+    let mut allow_reviewed_activation = false;
+    if let Some((policy, allow_activation)) = browser_targets {
+        server.browser_targets = Some(Arc::new(policy));
+        allow_reviewed_activation = allow_activation;
+    }
+    serve_stdio(server, browser_web, allow_reviewed_activation)
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(super) fn serve_guest_browser() -> Result<()> {
-    serve_stdio(AgentComputer::guest_browser(), None)
+    serve_stdio(AgentComputer::guest_browser(), None, false)
 }
 
-fn serve_stdio(server: AgentComputer, browser_web: Option<&str>) -> Result<()> {
+fn serve_stdio(
+    server: AgentComputer,
+    browser_web: Option<&str>,
+    allow_reviewed_activation: bool,
+) -> Result<()> {
     #[cfg(not(target_os = "linux"))]
-    let _ = browser_web;
+    let _ = (browser_web, allow_reviewed_activation);
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -616,8 +662,14 @@ fn serve_stdio(server: AgentComputer, browser_web: Option<&str>) -> Result<()> {
         #[cfg(target_os = "linux")]
         let _viewer = match browser_web {
             Some(path) => Some(
-                crate::browser_web::start(path, server.browser.clone(), server.job_slot.clone())
-                    .await?,
+                crate::browser_web::start(
+                    path,
+                    server.browser.clone(),
+                    server.job_slot.clone(),
+                    server.browser_targets.clone(),
+                    allow_reviewed_activation,
+                )
+                .await?,
             ),
             None => None,
         };

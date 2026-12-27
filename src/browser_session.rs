@@ -2,6 +2,7 @@
 use super::{
     Result,
     browser::{self, Target},
+    browser_targets::{Target as ReviewedTarget, Task},
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, process::Stdio, time::Duration};
@@ -16,6 +17,64 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(8);
 const WIDTH: u64 = 1024;
 const HEIGHT: u64 = 768;
 const MAX_TABS: usize = 4;
+
+const START_TARGET_REVIEW: &str = r#"(() => {
+    globalThis.agentComputerReview?.observer.disconnect();
+    const review = {changed: false, observer: new MutationObserver(() => { review.changed = true; })};
+    review.observer.observe(document, {subtree: true, childList: true, attributes: true, characterData: true});
+    globalThis.agentComputerReview = review;
+})()"#;
+const STOP_TARGET_REVIEW: &str = r#"(() => {
+    globalThis.agentComputerReview?.observer.disconnect();
+    delete globalThis.agentComputerReview;
+})()"#;
+
+// Run in Chromium's isolated world against the exact DOM object from the AX
+// tree. Only a boolean leaves the page. Checking and activating are synchronous
+// so a guest event cannot substitute a different element between the two.
+const CHECK_TARGET: &str = r#"function (url, buttonId, name, activate) {
+    if (activate) {
+        const review = globalThis.agentComputerReview;
+        if (!review || review.changed || review.observer.takeRecords().length) return false;
+        review.observer.disconnect();
+    }
+    if (location.href !== url || this.ownerDocument !== document ||
+        this.getRootNode() !== document || !this.isConnected ||
+        this.matches(':disabled') || this.closest('[inert],[aria-disabled="true"]')) return false;
+    for (let element = this; element; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+    }
+    const rect = this.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    if (rect.width <= 0 || rect.height <= 0 || x < 0 || y < 0 ||
+        x >= innerWidth || y >= innerHeight || !this.contains(document.elementFromPoint(x, y))) return false;
+    if (!activate) return true;
+    if (!(this instanceof HTMLButtonElement) || this.type !== 'button' ||
+        this.id !== buttonId || (this.hasAttribute('role') && this.getAttribute('role') !== 'button') ||
+        this.hasAttribute('aria-labelledby') || this.childElementCount !== 0 ||
+        document.querySelectorAll('#' + CSS.escape(buttonId)).length !== 1) return false;
+    const label = this.getAttribute('aria-label') ?? this.textContent;
+    if (label.trim().replace(/\s+/g, ' ') !== name) return false;
+    for (const pseudo of ['::before', '::after']) {
+        if (!['normal', 'none'].includes(getComputedStyle(this, pseudo).content)) return false;
+    }
+    HTMLButtonElement.prototype.click.call(this);
+    return true;
+}"#;
+
+#[derive(PartialEq, Eq)]
+pub(super) struct Document {
+    tab: u64,
+    frame: String,
+    loader: String,
+}
+
+pub(super) struct ReviewSnapshot {
+    pub(super) document: Document,
+    pub(super) nodes: BTreeMap<String, u64>,
+}
 
 struct Tab {
     target: String,
@@ -338,6 +397,174 @@ impl Browser {
         )
     }
 
+    async fn reviewed_document(&mut self, url: &str) -> Result<Document> {
+        let reply = self.call("Page.getFrameTree", json!({}), true).await?;
+        let frame = &reply["frameTree"]["frame"];
+        if frame["url"].as_str() != Some(url)
+            || frame["urlFragment"]
+                .as_str()
+                .is_some_and(|hash| !hash.is_empty())
+            || frame["unreachableUrl"]
+                .as_str()
+                .is_some_and(|url| !url.is_empty())
+        {
+            return Err("the active page is not the task's reviewed workspace file".into());
+        }
+        Ok(Document {
+            tab: self.active.ok_or("no active managed browser tab")?,
+            frame: frame["id"]
+                .as_str()
+                .ok_or("Chromium did not return a frame ID")?
+                .into(),
+            loader: frame["loaderId"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or("Chromium did not return a document loader ID")?
+                .into(),
+        })
+    }
+
+    async fn review_context(&mut self, document: &Document) -> Result<u64> {
+        let world = self
+            .call(
+                "Page.createIsolatedWorld",
+                json!({"frameId":document.frame,"worldName":"agent-computer-reviewed-targets"}),
+                true,
+            )
+            .await?;
+        world["executionContextId"]
+            .as_u64()
+            .ok_or_else(|| "Chromium did not create a target review context".into())
+    }
+
+    async fn review_tree(&mut self, document: &Document) -> Result<Vec<Value>> {
+        // Do not truncate the AX tree: a second exact match is ambiguity.
+        let mut tree = self
+            .call(
+                "Accessibility.getFullAXTree",
+                json!({"frameId":document.frame}),
+                true,
+            )
+            .await?;
+        let Value::Array(nodes) = tree["nodes"].take() else {
+            return Err("Chromium did not return the accessibility tree".into());
+        };
+        Ok(nodes)
+    }
+
+    pub(super) async fn review_targets(
+        &mut self,
+        task: &Task,
+        selected: Option<&str>,
+    ) -> Result<ReviewSnapshot> {
+        let document = self.reviewed_document(&task.url).await?;
+        let context = self.review_context(&document).await?;
+        let tree = self.review_tree(&document).await?;
+        let mut nodes = BTreeMap::new();
+        for target in task
+            .targets
+            .iter()
+            .filter(|target| selected.is_none_or(|id| id == target.id))
+        {
+            if let Some(node) = unique_reviewed_node(&tree, target)
+                && self
+                    .check_target(&task.url, target, context, node, false)
+                    .await?
+            {
+                nodes.insert(target.id.clone(), node);
+            }
+        }
+        if self.reviewed_document(&task.url).await? != document {
+            return Err("the reviewed browser document changed".into());
+        }
+        Ok(ReviewSnapshot { document, nodes })
+    }
+
+    async fn check_target(
+        &mut self,
+        url: &str,
+        target: &ReviewedTarget,
+        context: u64,
+        node: u64,
+        activate: bool,
+    ) -> Result<bool> {
+        let resolved = self.call(
+            "DOM.resolveNode",
+            json!({"backendNodeId":node,"executionContextId":context,"objectGroup":"reviewed-target"}),
+            true,
+        ).await;
+        let resolved = match resolved {
+            Ok(value) => value,
+            Err(_) if self.healthy => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        let object = resolved["object"]["objectId"]
+            .as_str()
+            .ok_or("Chromium did not resolve the reviewed node")?;
+        let args = [
+            json!(url),
+            json!(target.button_id),
+            json!(target.name),
+            json!(activate),
+        ];
+        let result = self
+            .call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "functionDeclaration":CHECK_TARGET, "objectId":object,
+                    "arguments":args.map(|value| json!({"value":value})), "returnByValue":true,
+                }),
+                true,
+            )
+            .await;
+        if self.healthy {
+            let _ = self
+                .call("Runtime.releaseObject", json!({"objectId":object}), true)
+                .await;
+        }
+        let result = result?;
+        if result.get("exceptionDetails").is_some() && activate {
+            return Err(
+                "Chromium did not confirm activation; inspect the page before retrying".into(),
+            );
+        }
+        Ok(result["result"]["value"].as_bool() == Some(true))
+    }
+
+    pub(super) async fn activate_reviewed(
+        &mut self,
+        task: &Task,
+        target: &ReviewedTarget,
+    ) -> Result<()> {
+        // Owner requests always resolve afresh and never use a model decision.
+        let document = self.reviewed_document(&task.url).await?;
+        let context = self.review_context(&document).await?;
+        let evaluate = |expression| json!({"expression":expression,"contextId":context});
+        let started = self
+            .call("Runtime.evaluate", evaluate(START_TARGET_REVIEW), true)
+            .await?;
+        if started.get("exceptionDetails").is_some() {
+            return Err("Chromium could not monitor the reviewed document".into());
+        }
+        let result = async {
+            let tree = self.review_tree(&document).await?;
+            let node = unique_reviewed_node(&tree, target)
+                .ok_or("reviewed target is unavailable or ambiguous")?;
+            self.check_target(&task.url, target, context, node, true)
+                .await
+        }
+        .await;
+        if self.healthy {
+            let _ = self
+                .call("Runtime.evaluate", evaluate(STOP_TARGET_REVIEW), true)
+                .await;
+        }
+        if !result? {
+            return Err("reviewed button no longer matches or is unavailable".into());
+        }
+        Ok(())
+    }
+
     pub(super) async fn screenshot(&mut self) -> Result<String> {
         let r = self
             .call(
@@ -450,6 +677,28 @@ impl Browser {
     }
 }
 
+fn unique_reviewed_node(tree: &[Value], target: &ReviewedTarget) -> Option<u64> {
+    let mut matches = tree.iter().filter(|node| {
+        node["ignored"].as_bool() == Some(false)
+            && node["role"]["value"].as_str() == Some(&target.role)
+            && node["name"]["value"].as_str() == Some(&target.name)
+    });
+    let node = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    let unavailable = node["properties"].as_array()?.iter().any(|property| {
+        matches!(
+            property["name"].as_str(),
+            Some("disabled" | "hidden" | "inert")
+        ) && property["value"]["value"].as_bool() == Some(true)
+    });
+    if unavailable {
+        return None;
+    }
+    node["backendDOMNodeId"].as_u64()
+}
+
 fn summarize(tree: &Value) -> Vec<Value> {
     tree["nodes"]
         .as_array()
@@ -469,4 +718,33 @@ fn summarize(tree: &Value) -> Vec<Value> {
             json!({"role":bounded("role"),"name":bounded("name")})
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_ax_identity_requires_a_unique_enabled_node() {
+        let target = ReviewedTarget::test_button("Show summary");
+        let matching = json!({
+            "role":{"value":"button"},"name":{"value":"Show summary"},"ignored":false,
+            "backendDOMNodeId":7,"properties":[]
+        });
+        let mut disabled = matching.clone();
+        disabled["properties"] = json!([{"name":"disabled","value":{"value":true}}]);
+        let mut ignored = matching.clone();
+        ignored["ignored"] = json!(true);
+        let mut other_role = matching.clone();
+        other_role["role"]["value"] = json!("link");
+        assert_eq!(
+            unique_reviewed_node(&[matching.clone(), ignored, other_role], &target),
+            Some(7)
+        );
+        assert_eq!(
+            unique_reviewed_node(std::slice::from_ref(&disabled), &target),
+            None
+        );
+        assert_eq!(unique_reviewed_node(&[matching, disabled], &target), None);
+    }
 }

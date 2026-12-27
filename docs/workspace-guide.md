@@ -158,3 +158,56 @@ session: don’t give the agent another way to access the same workspace or
 profile during handoff. The viewer ends when that MCP session ends; use a
 fresh key-file path for the next launch. Docker and KVM viewer support are
 not included in this first slice.
+
+### Recommend and activate reviewed buttons with local Vela
+
+Create a sample report and a private host policy in a new directory. Use a
+disposable, running browser-capable workspace for this example.
+Run `agent-computer browser status example` to check for Chromium in the
+guest. If the Chromium pipe closes before opening a page, check whether the
+trusted image can start sandboxed Chromium under your host's rootless
+container policy.
+
+```bash
+agent-computer browser target-demo "$HOME/computer-target-demo"
+agent-computer artifact import example report.html < "$HOME/computer-target-demo/report.html"
+agent-computer mcp example --allow-browser \
+  --vela-browser-targets "$HOME/computer-target-demo/targets.json" \
+  --browser-web "$HOME/computer-target-demo/viewer.key" \
+  --allow-reviewed-browser-activation
+```
+
+1. Start the MCP command from your client and call `browser_open` with
+   `{"profile":"demo","file":"report.html"}`.
+2. Connect to the loopback viewer with the new key and choose **Take control**.
+   The **Reviewed task** menu selects the operator-written intent. Choose
+   **Ask Vela** to recommend a button. The report stays on its current view.
+3. Review the highlighted button or select another using **Reviewed button**.
+   Choose **Activate button** to switch the report view. The owner can also pick
+   and activate a reviewed button directly.
+
+The browser-only MCP connection can call
+`browser_recommend_target` with `{"task":"report_summary"}` while the agent
+has the browser. It returns a target ID and confidence or an abstention. The tool
+schema lists available task IDs. Vela runs per request and receives the fixed
+task intent, the eligible target IDs, and their operator-written descriptions.
+Page text, accessible names, URLs, screenshots, and viewer keys stay out of the
+request. The policy uses the local Vela primary deployment on port 8080 by
+default. Set the optional top-level `"port"` to use a different loopback port.
+
+For your own page, edit the [example policy](../examples/browser-targets/targets.json)
+to name the workspace HTML file, task, and two to twelve candidates. Review
+the exact accessible role and name for each candidate using `browser_inspect`
+or Chromium's accessibility inspector. Keep intents and
+descriptions short and use them for low-risk navigation or view changes.
+`button_id` is an optional activation grant for a plain native
+`<button type="button">` with that exact DOM ID and label. Leave it absent
+for targets that should only be recommended. Keep the policy outside the
+workspace with owner-only access (`chmod 600`). Restart MCP to load edits.
+
+Recommendation requires unique, enabled candidates visible in the current
+viewport. The owner action requires the viewer key, active control, and the
+separate activation flag. It rechecks the selected tab, exact workspace file,
+button identity, availability, and visibility. Use the regular manual controls
+for sensitive actions, ambiguous targets, or content outside the reviewed set.
+Use those controls as well if the page requires a trusted pointer or keyboard event.

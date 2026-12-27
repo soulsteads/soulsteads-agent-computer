@@ -1,5 +1,5 @@
 //! Owner-only, loopback view of the same managed Chromium used by MCP.
-use crate::{Result, mcp::BrowserState};
+use crate::{Result, browser_targets::Policy, mcp::BrowserState};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -29,6 +29,8 @@ struct Viewer {
     authority: String,
     origin: String,
     key: Arc<[u8]>,
+    reviewed_targets: Option<Arc<Policy>>,
+    allow_reviewed_activation: bool,
 }
 
 pub(super) struct RunningViewer(JoinHandle<()>);
@@ -42,6 +44,8 @@ pub(super) async fn start(
     path: &str,
     browser: Arc<Mutex<BrowserState>>,
     slot: Arc<Semaphore>,
+    reviewed_targets: Option<Arc<Policy>>,
+    allow_reviewed_activation: bool,
 ) -> Result<RunningViewer> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -74,6 +78,8 @@ pub(super) async fn start(
         authority,
         origin: origin.clone(),
         key: key.into_bytes().into(),
+        reviewed_targets,
+        allow_reviewed_activation,
     };
     let app = Router::new()
         .route("/", get(index))
@@ -164,20 +170,28 @@ async fn api(State(s): State<Viewer>, h: HeaderMap, Json(action): Json<Value>) -
     let Ok(mut state) = s.browser.try_lock() else {
         return reply(StatusCode::CONFLICT, json!({"error":"Browser busy"}));
     };
-    match operate(&mut state, &action).await {
+    match operate(&mut state, &action, &s).await {
         Ok(result) => reply(StatusCode::OK, result),
         Err(error) => reply(StatusCode::CONFLICT, json!({"error":error})),
     }
 }
 
-async fn operate(state: &mut BrowserState, action: &Value) -> Result<Value> {
+async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> Result<Value> {
     match action["op"].as_str() {
         Some("frame") => {
             let controlled = state.manual_epoch.is_some();
             if let Some(browser) = state.live.as_mut() {
                 let tab = browser.list_tabs()?["active_tab"].clone();
                 let png = browser.screenshot().await?;
-                Ok(json!({"png":png,"tab":tab,"manual":controlled,"epoch":state.epoch}))
+                let mut frame =
+                    json!({"png":png,"tab":tab,"manual":controlled,"epoch":state.epoch});
+                if controlled && let Some(policy) = &viewer.reviewed_targets {
+                    frame["reviewed_tasks"] = json!(policy.task_ids().collect::<Vec<_>>());
+                    if viewer.allow_reviewed_activation {
+                        frame["reviewed_targets"] = json!(policy.owner_targets());
+                    }
+                }
+                Ok(frame)
             } else {
                 Ok(json!({"png":null,"manual":controlled,"epoch":state.epoch}))
             }
@@ -196,7 +210,9 @@ async fn operate(state: &mut BrowserState, action: &Value) -> Result<Value> {
             state.manual_epoch = None;
             Ok(json!({"manual":false}))
         }
-        Some(op @ ("click" | "type" | "key" | "scroll")) => {
+        Some(
+            op @ ("click" | "type" | "key" | "scroll" | "activate_reviewed" | "recommend_reviewed"),
+        ) => {
             require_control(state, action)?;
             let browser = state.live.as_mut().ok_or("Browser closed")?;
             let tab = browser.list_tabs()?["active_tab"]
@@ -228,6 +244,32 @@ async fn operate(state: &mut BrowserState, action: &Value) -> Result<Value> {
                     browser
                         .scroll(action["delta_y"].as_i64().ok_or("Invalid scroll")?)
                         .await
+                }
+                "activate_reviewed" => {
+                    let policy = viewer
+                        .reviewed_targets
+                        .as_deref()
+                        .filter(|_| viewer.allow_reviewed_activation)
+                        .ok_or("Reviewed browser activation is disabled")?;
+                    let task = action["task"].as_str().ok_or("Select a reviewed task")?;
+                    let target = action["target"]
+                        .as_str()
+                        .ok_or("Select a reviewed target")?;
+                    if !action.as_object().is_some_and(|args| args.len() == 5) {
+                        return Err("Invalid reviewed browser activation".into());
+                    }
+                    policy.activate(browser, task, target).await
+                }
+                "recommend_reviewed" => {
+                    let policy = viewer
+                        .reviewed_targets
+                        .as_deref()
+                        .ok_or("Reviewed browser tasks are disabled")?;
+                    let task = action["task"].as_str().ok_or("Select a reviewed task")?;
+                    if !action.as_object().is_some_and(|args| args.len() == 4) {
+                        return Err("Invalid reviewed browser task request".into());
+                    }
+                    policy.recommend(browser, task).await
                 }
                 _ => unreachable!(),
             }
