@@ -48,6 +48,7 @@ environment and provide its module path using `PLAYWRIGHT_MODULE` if needed.
 ```bash
 node tests/browser-targets-smoke.mjs "$PWD/target/debug/agent-computer" browser-qa
 SMOKE_MOBILE=1 node tests/browser-targets-smoke.mjs "$PWD/target/debug/agent-computer" browser-qa
+SMOKE_VELA_UNAVAILABLE=1 node tests/browser-targets-smoke.mjs "$PWD/target/debug/agent-computer" browser-qa
 ```
 
 The smoke creates the demo, exercises the guided target picker and checks
@@ -62,3 +63,5 @@ The same test opens a release queue, asks Vela for a filter, and replaces the
 recommended button while the owner is reviewing it. Applying or replaying the
 stale recommendation is refused. A fresh recommendation activates the
 current filter, and the smoke checks the resulting page and visible latency.
+The unavailable mode isolates the decision port and confirms a separate
+manual selection and activation in the real viewer.

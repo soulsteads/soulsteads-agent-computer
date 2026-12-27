@@ -215,6 +215,8 @@ task intent, the eligible target IDs, and their operator-written descriptions.
 Page text, accessible names, URLs, screenshots, and viewer keys stay out of the
 request. The policy uses the local Vela primary deployment on port 8080 by
 default. Set the optional top-level `"port"` to use a different loopback port.
+If Vela is unavailable or times out, the viewer offers direct selection of a
+reviewed button. The owner still selects and activates it explicitly.
 
 For your own page, import the HTML into the workspace and let the terminal
 picker find eligible controls on its initial screen. Use a separate browser

@@ -246,9 +246,17 @@ impl Policy {
             ));
         }
         // The fixed owner intent and descriptions are the only text sent to Vela.
-        let decision = local_decision::choose(self.port, &task.intent, &choices, timeout)
-            .await
-            .map_err(|error| error.to_string())?;
+        let decision =
+            match local_decision::choose(self.port, &task.intent, &choices, timeout).await {
+                Ok(decision) => decision,
+                Err(local_decision::Error::Unavailable | local_decision::Error::Incompatible) => {
+                    return Ok(Recommendation::abstain(task_id, "vela_unavailable"));
+                }
+                Err(local_decision::Error::Deadline) => {
+                    return Ok(Recommendation::abstain(task_id, "vela_timeout"));
+                }
+                Err(error) => return Err(error.to_string()),
+            };
         let Some(id) = decision.choice else {
             return Ok(Recommendation::abstain(task_id, "uncertain"));
         };

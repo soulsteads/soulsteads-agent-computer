@@ -6,16 +6,18 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
+import { createServer } from "node:net";
 
 const exec = promisify(execFile);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const [binary, workspace] = process.argv.slice(2);
 assert(binary && workspace, "pass the Agent Computer binary and disposable workspace");
 const mobile = process.env.SMOKE_MOBILE === "1";
+const offline = process.env.SMOKE_VELA_UNAVAILABLE === "1";
 const folder = await mkdtemp(join(tmpdir(), "ac-reviewed-browser-"));
 const sample = join(folder, "sample");
 const key = join(folder, "viewer.key");
-let child, browser;
+let child, browser, offlinePort;
 async function installFixture(file) {
   try {
     await exec("/bin/sh", [
@@ -63,6 +65,13 @@ try {
   assert.equal((await stat(preferences)).mode & 0o777, 0o600);
   const configPath = join(sample, "targets.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
+  if (offline) {
+    // Hold a local endpoint that fails immediately, while the real browser
+    // remains connected. Do not reconfigure or stop an installed Vela.
+    offlinePort = createServer((socket) => socket.destroy());
+    await new Promise((resolve) => offlinePort.listen(0, "127.0.0.1", resolve));
+    config.port = offlinePort.address().port;
+  }
   config.tasks.push({...config.tasks[0], id: "refusal_probe", page: negativeFile});
   const target = (id, name, description) => ({id, name, description, role: "button", button_id: id});
   config.tasks.push({
@@ -171,12 +180,19 @@ try {
   if (mobile) assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const started = performance.now();
   await press("Ask Vela");
-  await page.getByText("Vela recommends Show summary.").waitFor({ timeout: 6000 });
+  if (offline) {
+    await page.getByText("Vela is unavailable. You can select a reviewed button manually.").waitFor({timeout: 6000});
+    assert.equal(await page.getByLabel("Reviewed button").inputValue(), "");
+    assert(await page.getByRole("button", {name: "Activate button"}).isDisabled());
+    await page.getByLabel("Reviewed button").selectOption("report_summary/summary");
+  } else {
+    await page.getByText("Vela recommends Show summary.").waitFor({timeout: 6000});
+  }
   const recommendationMs = performance.now() - started;
   assert.equal(await page.getByLabel("Reviewed button").inputValue(), "report_summary/summary");
   assert.equal(await screen.getAttribute("src"), initial, "recommendation alone changed the page");
   const activationStarted = performance.now();
-  if (mobile) await press("Activate button");
+  if (mobile || offline) await press("Activate button");
   else {
     assert.equal(await page.evaluate(() => document.activeElement.id), "activate-reviewed");
     await page.keyboard.press("Enter");
@@ -192,7 +208,12 @@ try {
   const after = await tool("browser_inspect");
   assert(after.nodes.some((node) => node.name === "Summary view · 12 records checked"));
   const decision = await tool("browser_recommend_target", { task: "report_summary" });
-  assert.equal(decision.target, "summary");
+  if (offline) {
+    assert.equal(decision.reason, "vela_unavailable");
+    assert.equal(decision.target, null);
+  } else {
+    assert.equal(decision.target, "summary");
+  }
   await tool("browser_navigate", { file: negativeFile });
   assert.match(await tool("browser_recommend_target", { task: "report_summary" }, true), /is not the task's reviewed workspace file/);
   const refusal = await tool("browser_recommend_target", { task: "refusal_probe" });
@@ -212,68 +233,76 @@ try {
   await press("Return to agent");
   await page.getByText("Watching", { exact: true }).waitFor();
   assert((await tool("browser_inspect")).nodes.some((node) => node.name === "No activation"));
-  await tool("browser_navigate", { file: workflow });
-  await press("Take control");
-  await page.getByText("You’re in control").waitFor();
-  assert.deepEqual(await page.getByLabel("Reviewed task").locator("option").evaluateAll(
-    (entries) => entries.map((entry) => entry.value)), ["", "review_queue", "review_warnings"]);
-  const selectTask = (task) => page.getByLabel("Reviewed task").selectOption(task);
-  const frameChanged = (previous) => page.waitForFunction((before) => {
-    const image = document.querySelector("#screen");
-    return image.getAttribute("src") !== before && image.complete && image.naturalWidth > 0;
-  }, previous);
-  const ask = async (name) => {
-    const at = performance.now();
-    await press("Ask Vela");
-    await page.getByText(`Vela recommends ${name}.`).waitFor({timeout: 6000});
-    return performance.now() - at;
-  };
-  const activate = async () => {
-    const before = await screen.getAttribute("src");
-    const at = performance.now();
+  if (!offline) {
+    await tool("browser_navigate", { file: workflow });
+    await press("Take control");
+    await page.getByText("You’re in control").waitFor();
+    assert.deepEqual(await page.getByLabel("Reviewed task").locator("option").evaluateAll(
+      (entries) => entries.map((entry) => entry.value)), ["", "review_queue", "review_warnings"]);
+    const selectTask = (task) => page.getByLabel("Reviewed task").selectOption(task);
+    const frameChanged = (previous) => page.waitForFunction((before) => {
+      const image = document.querySelector("#screen");
+      return image.getAttribute("src") !== before && image.complete && image.naturalWidth > 0;
+    }, previous);
+    const ask = async (name) => {
+      const at = performance.now();
+      await press("Ask Vela");
+      await page.getByText(`Vela recommends ${name}.`).waitFor({timeout: 6000});
+      return performance.now() - at;
+    };
+    const activate = async () => {
+      const before = await screen.getAttribute("src");
+      const at = performance.now();
+      await press("Activate button");
+      await page.getByText("Reviewed button activated.").waitFor();
+      await frameChanged(before);
+      return performance.now() - at;
+    };
+    await selectTask("review_queue");
+    const openQueueMs = await ask("Open pending queue");
+    const queueImageMs = await activate();
+    await selectTask("review_warnings");
+    await ask("Show warnings");
+    const exactOwnerRequest = page.waitForRequest((request) =>
+      request.postDataJSON()?.op === "activate_reviewed");
+    const beforeRefresh = await screen.getAttribute("src");
+    const box = await screen.boundingBox();
+    assert(box?.width);
+    await screen.click({position: {x: box.width * 0.9, y: box.height * 0.056}});
+    await frameChanged(beforeRefresh);
+    const staleReply = page.waitForResponse((response) =>
+      response.request().postDataJSON()?.op === "activate_reviewed");
     await press("Activate button");
-    await page.getByText("Reviewed button activated.").waitFor();
-    await frameChanged(before);
-    return performance.now() - at;
-  };
-  await selectTask("review_queue");
-  const openQueueMs = await ask("Open pending queue");
-  const queueImageMs = await activate();
-  await selectTask("review_warnings");
-  await ask("Show warnings");
-  const exactOwnerRequest = page.waitForRequest((request) =>
-    request.postDataJSON()?.op === "activate_reviewed");
-  const beforeRefresh = await screen.getAttribute("src");
-  const box = await screen.boundingBox();
-  assert(box?.width);
-  await screen.click({position: {x: box.width * 0.9, y: box.height * 0.056}});
-  await frameChanged(beforeRefresh);
-  const staleReply = page.waitForResponse((response) =>
-    response.request().postDataJSON()?.op === "activate_reviewed");
-  await press("Activate button");
-  const stale = await staleReply;
-  assert.equal(stale.status(), 409, "the replaced pending-list control was activated from the old recommendation");
-  await page.getByText(/recommended button changed/).waitFor();
-  const replay = (await exactOwnerRequest).postDataJSON();
-  assert(replay.recommendation);
-  const replayStatus = await page.evaluate(async ({replay, viewerKey}) => {
-    const response = await fetch("/api", {method: "POST",
-      headers: {"Authorization": "Bearer " + viewerKey, "Content-Type": "application/json"},
-      body: JSON.stringify(replay)});
-    return response.status;
-  }, {replay, viewerKey});
-  assert.equal(replayStatus, 409, "a stale recommendation request could be replayed");
-  const filterMs = await ask("Show warnings");
-  const filterImageMs = await activate();
-  await press("Return to agent");
-  await page.getByText("Watching", {exact: true}).waitFor();
-  assert((await tool("browser_inspect")).nodes.some((node) => node.name === "Warnings filtered · revision 2"));
+    const stale = await staleReply;
+    assert.equal(stale.status(), 409, "the replaced pending-list control was activated from the old recommendation");
+    await page.getByText(/recommended button changed/).waitFor();
+    const replay = (await exactOwnerRequest).postDataJSON();
+    assert(replay.recommendation);
+    const replayStatus = await page.evaluate(async ({replay, viewerKey}) => {
+      const response = await fetch("/api", {method: "POST",
+        headers: {"Authorization": "Bearer " + viewerKey, "Content-Type": "application/json"},
+        body: JSON.stringify(replay)});
+      return response.status;
+    }, {replay, viewerKey});
+    assert.equal(replayStatus, 409, "a stale recommendation request could be replayed");
+    const filterMs = await ask("Show warnings");
+    const filterImageMs = await activate();
+    await press("Return to agent");
+    await page.getByText("Watching", {exact: true}).waitFor();
+    assert((await tool("browser_inspect")).nodes.some((node) => node.name === "Warnings filtered · revision 2"));
+    assert.equal(requestsForVela, 4);
+    console.log(`Dynamic queue: open ${Math.round(openQueueMs)} ms / ${Math.round(queueImageMs)} ms; filter ${Math.round(filterMs)} ms / ${Math.round(filterImageMs)} ms (recommendation / updated image)`);
+  }
   await tool("browser_close");
-  assert.equal(requestsForVela, 4);
-  console.log(`${mobile ? "Mobile touch" : "Desktop keyboard"}: recommendation visible in ${Math.round(recommendationMs)} ms; activation to updated image in ${Math.round(activationMs)} ms`);
-  console.log(`Dynamic queue: open ${Math.round(openQueueMs)} ms / ${Math.round(queueImageMs)} ms; filter ${Math.round(filterMs)} ms / ${Math.round(filterImageMs)} ms (recommendation / updated image)`);
+  if (offline) {
+    assert.equal(requestsForVela, 1);
+    console.log("Unavailable Vela left the page unchanged, and the owner's reviewed manual choice worked after an explicit click.");
+  } else {
+    console.log(`${mobile ? "Mobile touch" : "Desktop keyboard"}: recommendation visible in ${Math.round(recommendationMs)} ms; activation to updated image in ${Math.round(activationMs)} ms`);
+  }
 } finally {
   await browser?.close();
+  offlinePort?.close();
   if (child && child.exitCode === null) {
     child.stdin.end();
     await new Promise((resolve) => {

@@ -138,6 +138,8 @@ async function act(op, args = {}, onAcknowledged = null) {
         insufficient_reviewed_targets: "Fewer than two reviewed targets are available.",
         target_changed: "The recommended target changed. Inspect the page before trying again.",
         uncertain: "Vela could not choose a target.",
+        vela_unavailable: "Vela is unavailable. You can select a reviewed button manually.",
+        vela_timeout: "Vela took too long. You can select a reviewed button manually.",
       };
       setStatus(result.target ? `Vela recommends ${result.target_name || result.target}.` : messages[result.reason] || "No recommendation.");
       if (selection.value && document.activeElement === $("recommend-reviewed")) {
