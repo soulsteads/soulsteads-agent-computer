@@ -7,9 +7,14 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tomllib
+
+# Release build helper from the reviewed public Platform source bundle.
+# The CI pin check verifies the manifest, module and source license/notice.
+_PLATFORM = runpy.run_path(str(Path(__file__).resolve().parents[1] / "vendor" / "soulsteads-platform" / "platform_release.py"))
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
@@ -99,8 +104,7 @@ def collect(matrix, output):
     for name, source in payloads.items():
         shutil.copyfile(source, output / name)
     write_record(output, {**expected, "platforms": platforms})
-    lines = [f"{digest(f)}  {f.name}\n" for f in sorted(output.iterdir())]
-    (output / "SHA256SUMS").write_text("".join(lines), encoding="ascii", newline="\n")
+    _PLATFORM["generate_checksums"](output, [*payloads, "provenance.json"])
 
 
 def verify_published():
