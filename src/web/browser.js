@@ -5,6 +5,7 @@ let key = "", control = null, tab = null, active = false, busy = false, connecte
 let polling = null;
 let draftVersion = 0;
 let refreshMs = 850;
+let frameId = null, stableFrames = 0;
 let taskCatalog = "", targetCatalog = "";
 class InputRefused extends Error {}
 class RequestFailed extends Error {}
@@ -33,12 +34,16 @@ function draw(frame) {
   if (Number.isInteger(frame.refresh_ms)) refreshMs = frame.refresh_ms;
   if (!frame.manual || frame.epoch !== control) control = null;
   const mine = control !== null;
-  active = typeof frame.png === "string" && png.test(frame.png);
+  const received = typeof frame.png === "string" && png.test(frame.png);
+  const unchanged = frame.same_frame === true && frameId !== null && frame.frame_id === frameId;
+  active = received || unchanged;
+  frameId = active && Number.isSafeInteger(frame.frame_id) ? frame.frame_id : null;
+  stableFrames = unchanged ? stableFrames + 1 : 0;
   tab = active ? frame.tab : null;
   $("mode").textContent = mine ? "You’re in control" : frame.manual ? "Agent paused" : active ? "Watching" : "Waiting";
   $("screen").hidden = !active;
-  if (active) $("screen").src = "data:image/png;base64," + frame.png;
-  else $("screen").removeAttribute("src");
+  if (received) $("screen").src = "data:image/png;base64," + frame.png;
+  else if (!active) $("screen").removeAttribute("src");
   $("empty").hidden = active;
   $("take").disabled = !active || mine;
   $("return").disabled = !mine;
@@ -61,7 +66,7 @@ function draw(frame) {
     select.replaceChildren(new Option("Choose a button", ""));
     for (const {task, target, name, page} of reviewed) {
       const file = page.split("/").at(-1);
-      select.add(new Option(`${name} · ${file} · ${task}/${target}`, `${task}/${target}`));
+      select.add(new Option(`${name} · ${file}`, `${task}/${target}`));
     }
     $("activate-reviewed").disabled = true;
   }
@@ -69,7 +74,9 @@ function draw(frame) {
   document.body.dataset.manual = String(mine);
 }
 
-async function refresh() { draw(await request("frame")); }
+async function refresh() {
+  draw(await request("frame", frameId === null ? {} : {known_frame: frameId}));
+}
 async function loop() {
   if (!connected) return;
   if (!busy && !document.hidden) {
@@ -78,7 +85,8 @@ async function loop() {
     catch (error) { if (!busy && error.message !== "Browser busy") setStatus(error.message); }
     finally { polling = null; }
   }
-  setTimeout(loop, refreshMs);
+  const delay = control === null && stableFrames >= 3 ? Math.min(refreshMs * 2, 5000) : refreshMs;
+  setTimeout(loop, delay);
 }
 $("connect").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -123,7 +131,10 @@ async function act(op, args = {}, onAcknowledged = null) {
         target_changed: "The recommended target changed. Inspect the page before trying again.",
         uncertain: "Vela could not choose a target.",
       };
-      setStatus(result.target ? `Vela recommends ${result.target}.` : messages[result.reason] || "No recommendation.");
+      setStatus(result.target ? `Vela recommends ${result.target_name || result.target}.` : messages[result.reason] || "No recommendation.");
+      if (selection.value && document.activeElement === $("recommend-reviewed")) {
+        $("activate-reviewed").focus();
+      }
     } else {
       await refresh();
       setStatus(op === "activate_reviewed" ? "Reviewed button activated." : "");
@@ -160,6 +171,9 @@ $("activate-reviewed").onclick = () => {
   const [task, target] = $("reviewed-target").value.split("/");
   if (task && target) return act("activate_reviewed", {task, target});
 };
+$("activate-reviewed").addEventListener("keydown", (event) => {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+});
 $("screen").onclick = (event) => {
   if (!active || control === null) return;
   const rect = event.currentTarget.getBoundingClientRect();

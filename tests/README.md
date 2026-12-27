@@ -47,10 +47,13 @@ environment and provide its module path using `PLAYWRIGHT_MODULE` if needed.
 
 ```bash
 node tests/browser-targets-smoke.mjs "$PWD/target/debug/agent-computer" browser-qa
+SMOKE_MOBILE=1 node tests/browser-targets-smoke.mjs "$PWD/target/debug/agent-computer" browser-qa
 ```
 
-The smoke creates the policy through the demo command, opens the Chromium
-page via MCP, and goes through the authenticated owner viewer in Playwright.
-It times the recommendation and the new decoded screenshot, verifies that
-recommendation left the page unchanged, and checks the updated accessible
-text after handback.
+The smoke creates the demo, exercises the guided target picker and checks
+the private file it saves. It opens Chromium via MCP and operates the
+real owner viewer through desktop keyboard or mobile touch events. It
+confirms that idle views send no requests to Vela and unchanged frames
+omit the image bytes. It times the requested recommendation and the new
+decoded screenshot, verifies that recommendation alone left the page
+unchanged, and checks the accessible text after handback.

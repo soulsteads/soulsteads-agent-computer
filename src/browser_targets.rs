@@ -154,6 +154,15 @@ impl Policy {
         self.tasks.keys().map(String::as_str)
     }
 
+    pub(super) fn target_name(&self, task: &str, target_id: &str) -> Option<&str> {
+        self.tasks
+            .get(task)?
+            .targets
+            .iter()
+            .find(|target| target.id == target_id)
+            .map(|target| target.name.as_str())
+    }
+
     pub(super) fn owner_targets(&self) -> Vec<Value> {
         self.tasks
             .iter()

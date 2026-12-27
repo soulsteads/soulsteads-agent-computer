@@ -32,6 +32,13 @@ struct Viewer {
     reviewed_targets: Option<Arc<Policy>>,
     allow_reviewed_activation: bool,
     preferences: crate::settings::Settings,
+    frame: Arc<std::sync::Mutex<FrameCache>>,
+}
+
+#[derive(Default)]
+struct FrameCache {
+    id: u64,
+    png: String,
 }
 
 pub(super) struct RunningViewer(JoinHandle<()>);
@@ -83,6 +90,7 @@ pub(super) async fn start(
         reviewed_targets,
         allow_reviewed_activation,
         preferences,
+        frame: Default::default(),
     };
     let app = Router::new()
         .route("/", get(index))
@@ -133,7 +141,11 @@ async fn styles(State(s): State<Viewer>, h: HeaderMap) -> Response {
     protected(
         (
             [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-            include_str!("web/browser.css"),
+            concat!(
+                include_str!("../vendor/soulsteads-platform/theme.css"),
+                "\n",
+                include_str!("web/browser.css")
+            ),
         )
             .into_response(),
     )
@@ -186,10 +198,27 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
             if let Some(browser) = state.live.as_mut() {
                 let tab = browser.list_tabs()?["active_tab"].clone();
                 let png = browser.screenshot().await?;
+                let mut previous = viewer
+                    .frame
+                    .lock()
+                    .map_err(|_| "Browser image cache is unavailable")?;
+                if previous.png != png {
+                    previous.id = previous
+                        .id
+                        .checked_add(1)
+                        .ok_or("Browser image counter exhausted")?;
+                    previous.png = png;
+                }
                 let mut frame = json!({
-                    "png":png,"tab":tab,"manual":controlled,"epoch":state.epoch,
+                    "frame_id":previous.id,"tab":tab,"manual":controlled,"epoch":state.epoch,
                     "refresh_ms":viewer.preferences.viewer_refresh_ms,
                 });
+                if action["known_frame"].as_u64() == Some(previous.id) {
+                    frame["same_frame"] = json!(true);
+                } else {
+                    frame["png"] = json!(previous.png);
+                }
+                drop(previous);
                 if controlled && let Some(policy) = &viewer.reviewed_targets {
                     frame["reviewed_tasks"] = json!(policy.task_ids().collect::<Vec<_>>());
                     if viewer.allow_reviewed_activation {
@@ -274,9 +303,16 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                     if !action.as_object().is_some_and(|args| args.len() == 4) {
                         return Err("Invalid reviewed browser task request".into());
                     }
-                    policy
+                    let mut decision = policy
                         .recommend(browser, task, viewer.preferences.decision_timeout)
-                        .await
+                        .await?;
+                    if let Some(name) = decision["target"]
+                        .as_str()
+                        .and_then(|id| policy.target_name(task, id))
+                    {
+                        decision["target_name"] = json!(name);
+                    }
+                    Ok(decision)
                 }
                 _ => unreachable!(),
             }

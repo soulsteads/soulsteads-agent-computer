@@ -1,7 +1,7 @@
 // Run against disposable, network-disabled Podman Chromium and local Vela.
 import assert from "node:assert/strict";
-import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile, spawn, spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -11,6 +11,7 @@ const exec = promisify(execFile);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const [binary, workspace] = process.argv.slice(2);
 assert(binary && workspace, "pass the Agent Computer binary and disposable workspace");
+const mobile = process.env.SMOKE_MOBILE === "1";
 const folder = await mkdtemp(join(tmpdir(), "ac-reviewed-browser-"));
 const sample = join(folder, "sample");
 const key = join(folder, "viewer.key");
@@ -38,13 +39,32 @@ try {
   await writeFile(join(sample, negativeFile), negative);
   await installFixture("report.html");
   await installFixture(negativeFile);
+  const picked = join(folder, "picked.json");
+  const setup = spawnSync(resolve(binary), [
+    "browser", "target-setup", workspace, "reviewed-setup", "report.html", picked,
+  ], {
+    encoding: "utf8",
+    input: [
+      "1 2", "picked_report", "Open the short overview.", "Show the overview totals.", "yes",
+      "Show the detailed groups.", "", "",
+    ].join("\n"),
+  });
+  assert.equal(setup.status, 0, setup.stderr);
+  const [pickedTask] = JSON.parse(await readFile(picked, "utf8")).tasks;
+  assert.deepEqual(pickedTask.targets.map(target => target.name), ["Show summary", "Show details"]);
+  assert.equal(pickedTask.targets[0].button_id, "summary");
+  assert.equal(pickedTask.targets[1].button_id, undefined);
+  assert.equal((await stat(picked)).mode & 0o777, 0o600);
+  const preferences = join(folder, "preferences.json");
+  await exec(resolve(binary), ["settings", "init", preferences]);
+  assert.equal((await stat(preferences)).mode & 0o777, 0o600);
   const configPath = join(sample, "targets.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
   config.tasks.push({...config.tasks[0], id: "refusal_probe", page: negativeFile});
   await writeFile(configPath, JSON.stringify(config));
   child = spawn(resolve(binary), [
     "mcp", workspace, "--allow-browser", "--vela-browser-targets", join(sample, "targets.json"),
-    "--browser-web", key, "--allow-reviewed-browser-activation",
+    "--browser-web", key, "--allow-reviewed-browser-activation", "--settings", preferences,
   ]);
   const stderr = createInterface({ input: child.stderr });
   const output = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -93,32 +113,63 @@ try {
     ...(process.env.CHROMIUM_BINARY ? { executablePath: process.env.CHROMIUM_BINARY } : {}),
     args: ["--disable-background-networking"],
   });
-  const page = await browser.newPage();
+  const page = await browser.newPage(mobile ? {
+    viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true,
+  } : {viewport: {width: 1280, height: 900}});
+  const press = async (name) => {
+    const button = page.getByRole("button", {name, exact: true});
+    await button.waitFor({state: "visible"});
+    if (mobile) {
+      const box = await button.boundingBox();
+      assert(box && box.height >= 44, `touch target too short: ${name}`);
+      await button.tap();
+    } else {
+      await button.focus();
+      await page.keyboard.press("Enter");
+    }
+  };
+  let requestsForVela = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.postDataJSON()?.op === "recommend_reviewed") requestsForVela++;
+  });
   await page.goto(viewer);
   await page.getByLabel("Viewer access key").fill((await readFile(key, "utf8")).trim());
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await page.getByRole("button", { name: "Take control" }).click();
+  await press("Connect");
+  await press("Take control");
   await page.getByText("You’re in control").waitFor();
   await tool("browser_recommend_target", { task: "report_summary" }, true);
 
   const screen = page.locator("#screen");
   const initial = await screen.getAttribute("src");
+  const sameFrame = await page.waitForResponse(async (response) => {
+    if (!response.url().endsWith("/api") || !response.ok()
+        || response.request().postDataJSON()?.op !== "frame") return false;
+    const cached = await response.json();
+    return cached.same_frame === true && !("png" in cached);
+  });
+  assert(sameFrame.ok());
+  assert.equal(requestsForVela, 0);
   await page.getByLabel("Reviewed task").selectOption("report_summary");
+  if (mobile) assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const started = performance.now();
-  await page.getByRole("button", { name: "Ask Vela" }).click();
-  await page.getByText("Vela recommends summary.").waitFor({ timeout: 6000 });
+  await press("Ask Vela");
+  await page.getByText("Vela recommends Show summary.").waitFor({ timeout: 6000 });
   const recommendationMs = performance.now() - started;
   assert.equal(await page.getByLabel("Reviewed button").inputValue(), "report_summary/summary");
   assert.equal(await screen.getAttribute("src"), initial, "recommendation alone changed the page");
   const activationStarted = performance.now();
-  await page.getByRole("button", { name: "Activate button" }).click();
+  if (mobile) await press("Activate button");
+  else {
+    assert.equal(await page.evaluate(() => document.activeElement.id), "activate-reviewed");
+    await page.keyboard.press("Enter");
+  }
   await page.getByText("Reviewed button activated.").waitFor();
   await page.waitForFunction((before) => {
     const image = document.querySelector("#screen");
     return image.getAttribute("src") !== before && image.complete && image.naturalWidth > 0;
   }, initial);
   const activationMs = performance.now() - activationStarted;
-  await page.getByRole("button", { name: "Return to agent" }).click();
+  await press("Return to agent");
   await page.getByText("Watching", { exact: true }).waitFor();
   const after = await tool("browser_inspect");
   assert(after.nodes.some((node) => node.name === "Summary view · 12 records checked"));
@@ -128,7 +179,7 @@ try {
   assert.match(await tool("browser_recommend_target", { task: "report_summary" }, true), /is not the task's reviewed workspace file/);
   const refusal = await tool("browser_recommend_target", { task: "refusal_probe" });
   assert.equal(refusal.reason, "insufficient_reviewed_targets");
-  await page.getByRole("button", { name: "Take control" }).click();
+  await press("Take control");
   await page.getByText("You’re in control").waitFor();
   for (const [target, rejected] of [
     ["report_summary/summary", "reviewed workspace file"],
@@ -136,14 +187,15 @@ try {
     ["refusal_probe/details", "unavailable or ambiguous"],
   ]) {
     await page.getByLabel("Reviewed button").selectOption(target);
-    await page.getByRole("button", { name: "Activate button" }).click();
+    await press("Activate button");
     await page.getByText(rejected, { exact: false }).waitFor();
   }
-  await page.getByRole("button", { name: "Return to agent" }).click();
+  await press("Return to agent");
   await page.getByText("Watching", { exact: true }).waitFor();
   assert((await tool("browser_inspect")).nodes.some((node) => node.name === "No activation"));
   await tool("browser_close");
-  console.log(`Recommendation visible: ${Math.round(recommendationMs)} ms; activation to updated image: ${Math.round(activationMs)} ms`);
+  assert.equal(requestsForVela, 1);
+  console.log(`${mobile ? "Mobile touch" : "Desktop keyboard"}: recommendation visible in ${Math.round(recommendationMs)} ms; activation to updated image in ${Math.round(activationMs)} ms`);
 } finally {
   await browser?.close();
   if (child && child.exitCode === null) {
