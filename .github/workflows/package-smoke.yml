@@ -13,6 +13,7 @@ on:
       - Cargo.toml
       - Cargo.lock
       - LICENSE
+      - NOTICE
       - THIRD-PARTY-NOTICES*
       - install.sh
       - packaging/**
@@ -104,6 +105,7 @@ jobs:
           cmp "$binary" "$tmp/bin/agent-computer"
           test "$("$tmp/bin/agent-computer" --version)" = "agent-computer $version"
           "$tmp/bin/agent-computer" --help
+          cmp NOTICE "$tmp/bin"/.agent-computer-notices-*/NOTICE
           cmp THIRD-PARTY-NOTICES "$tmp/bin"/.agent-computer-notices-*/THIRD-PARTY-NOTICES
           rm "$dist/SHA256SUMS"
           if [[ "$(uname -s)" == Linux ]]; then
@@ -116,6 +118,7 @@ jobs:
             cmp "$binary" /usr/bin/agent-computer
             test "$(/usr/bin/agent-computer --version)" = "agent-computer $version"
             cmp LICENSE /usr/share/doc/agent-computer/copyright
+            cmp NOTICE /usr/share/doc/agent-computer/NOTICE
             cmp THIRD-PARTY-NOTICES /usr/share/doc/agent-computer/THIRD-PARTY-NOTICES
           else
             lipo "$binary" -verify_arch "$(uname -m)"

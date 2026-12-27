@@ -57,7 +57,7 @@ def main(binary, output):
             path.mkdir(parents=True)
         shutil.copyfile(binary, bindir / "agent-computer")
         shutil.copyfile(PROJECT / "LICENSE", docs / "copyright")
-        for file in ("THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES.sha256"):
+        for file in ("NOTICE", "THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES.sha256"):
             shutil.copyfile(PROJECT / file, docs / file)
         (control / "control").write_text(
             f"Package: agent-computer\nVersion: {version}-1\nArchitecture: {arch}\n"

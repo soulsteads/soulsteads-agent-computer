@@ -120,8 +120,14 @@ USAGE
     # Stream only the expected member, never extract archive paths onto the host.
     members=$(tar -tzf "$archive") || die "invalid release archive"
     notices=false
+    notice_files=(LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256)
     case "$members" in
+        $'agent-computer\nLICENSE\nNOTICE\nTHIRD-PARTY-NOTICES\nTHIRD-PARTY-NOTICES.sha256')
+            notices=true
+            notice_files+=(NOTICE) ;;
         $'agent-computer\nLICENSE\nTHIRD-PARTY-NOTICES\nTHIRD-PARTY-NOTICES.sha256')
+            # Already-published immutable archives predate the consolidated NOTICE.
+            [[ "$tag" == v0.1.0 || "$tag" == v0.2.0 ]] || die "release notices missing"
             notices=true ;;
         agent-computer|$'agent-computer\nLICENSE')
             [ "$tag" = v0.1.0 ] || die "release notices missing" ;;
@@ -143,15 +149,17 @@ USAGE
     if [ "$notices" = true ]; then
         # Keep notices outside PATH and retain the old set when upgrading.
         notice_dir="$bindir/.agent-computer-notices-$expected"
-        for file in LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256; do
+        for file in "${notice_files[@]}"; do
             tar -xzOf "$archive" "$file" > "$tmp/$file"
             [ -s "$tmp/$file" ] || die "empty notice file"
         done
         if mkdir -m 700 -- "$notice_dir" 2>/dev/null; then
-            cp -- "$tmp/LICENSE" "$tmp/THIRD-PARTY-NOTICES" "$tmp/THIRD-PARTY-NOTICES.sha256" "$notice_dir/"
+            for file in "${notice_files[@]}"; do
+                cp -- "$tmp/$file" "$notice_dir/"
+            done
         else
             [ -d "$notice_dir" ] && [ ! -L "$notice_dir" ] || die "invalid notice directory"
-            for file in LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256; do
+            for file in "${notice_files[@]}"; do
                 [ -f "$notice_dir/$file" ] && [ ! -L "$notice_dir/$file" ] &&
                     cmp -s "$tmp/$file" "$notice_dir/$file" || die "release notices conflict"
             done

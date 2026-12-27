@@ -27,4 +27,17 @@ python3 -B platform/tooling/component_bundle.py verify-consumer \
   --commit "$PLATFORM_COMMIT" \
   --component python-release \
   --manifest-sha256 "$PLATFORM_MANIFEST_SHA"
+# Exact shared Apache terms; preserve the upstream attribution in the root NOTICE.
+python3 -B - <<'PYLEGAL'
+from pathlib import Path
+def terms(path):
+    raw, marker, _ = Path(path).read_bytes().partition(b'END OF TERMS AND CONDITIONS')
+    if not marker:
+        raise SystemExit(f"missing Apache terms in {path}")
+    return raw.strip()
+if terms("LICENSE") != terms("platform/LICENSE"):
+    raise SystemExit("root Apache terms differ from Platform")
+if Path("NOTICE").read_bytes().count(Path("platform/NOTICE").read_bytes()) != 1:
+    raise SystemExit("root NOTICE must retain the Platform attribution exactly once")
+PYLEGAL
 (cd vendor && shasum -a 256 -c soulsteads-platform.sha256)

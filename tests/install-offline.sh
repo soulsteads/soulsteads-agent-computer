@@ -91,6 +91,7 @@ cp -- "$published.sha256" "$root/packaged/SHA256SUMS"
 [ "$(tar -xzOf "$published" LICENSE)" = "fixture license" ]
 bash ./install.sh --version "$tag" --release-dir "$root/packaged" --bin-dir "$root/packaged-install"
 cmp -- "$root/payload/agent-computer" "$root/packaged-install/agent-computer"
+cmp NOTICE "$root/packaged-install"/.agent-computer-notices-*/NOTICE
 cmp THIRD-PARTY-NOTICES "$root/packaged-install"/.agent-computer-notices-*/THIRD-PARTY-NOTICES
 bash ./install.sh --version "$tag" --release-dir "$root/packaged" --bin-dir "$root/packaged-install"
 printf 'corrupt' > "$root/packaged-install"/.agent-computer-notices-*/THIRD-PARTY-NOTICES
@@ -130,6 +131,24 @@ CURL
 chmod 0755 "$root/mockbin/curl"
 cat ./install.sh | HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash
 [ "$("$root/piped-home/.local/bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
+
+# The old published v0.2.0 member list remains valid, but the same omission
+# is never accepted for a later version. New archives retain NOTICE exactly.
+cp THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256 "$root/payload/"
+tar -czf "$root/release/agent-computer-$tag-$target.tar.gz" -C "$root/payload" \
+    agent-computer LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256
+make_sums
+bash ./install.sh --version "$tag" --release-dir "$root/release" --bin-dir "$root/old-notice-install"
+[ ! -e "$root/old-notice-install"/.agent-computer-notices-*/NOTICE ]
+tag=v0.2.1
+make_release 0.2.1
+tar -czf "$root/release/agent-computer-$tag-$target.tar.gz" -C "$root/payload" \
+    agent-computer LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256
+make_sums
+assert_refuses 'release notices missing'
+bash packaging/render-formula.sh "$tag" "$root/release/SHA256SUMS" > "$root/future.rb"
+grep -Fx '    pkgshare.install "NOTICE"' "$root/future.rb"
+tag=v0.2.0
 
 # A complete top-level function definition without its EOF invocation is inert.
 sed '$d' ./install.sh | HOME="$root/partial-home" bash -s -- --version "$tag" --release-dir "$root/release"
