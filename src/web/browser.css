@@ -40,6 +40,9 @@ body[data-manual="true"] #mode { color: var(--ss-success); background: var(--ss-
 body[data-manual="true"] #screen { cursor: crosshair; }
 form { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .manual-input { margin-top: .85rem; }
+#settings-storage { margin-top: .85rem; }
+#settings-storage summary { cursor: pointer; }
+#settings-storage[open] summary { margin-bottom: .55rem; }
 .manual-input input { flex: 1 1 12rem; }
 input, button, select {
   font: inherit;

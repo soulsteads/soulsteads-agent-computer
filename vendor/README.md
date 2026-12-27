@@ -1,13 +1,13 @@
 # Pinned Soulsteads Platform source
 
 The fixed `platform/` Git submodule is the reviewed source of truth:
-[Soulsteads Platform at 9b1cd29](https://github.com/soulsteads/soulsteads-platform/tree/9b1cd292266ca56c4e20004e479198d3e01951dc).
+[Soulsteads Platform at 9b1cd29](https://github.com/soulsteads/soulsteads-platform/tree/eed91af28859ef4f4873ebd7f1f0cb5dc594682b).
 Only the selected generated source snapshots are retained for reproducible
 builds and standalone source archives.
 
 - `python-release` supplies the release build helper; its source bytes are unchanged.
 
-The bundle manifest SHA-256 is `0eef5e982a71fe403133c49122432d0971b68289a7a0fb7266f8398366429ed0`.
+The bundle manifest SHA-256 is `aed64b5e6328d69f43d6887b9a6349eea6e915f85c7608a316c1c06d423fdab4`.
 The root LICENSE covers the same Apache-2.0 terms and the root NOTICE
 retains the exact Platform attribution. Each is distributed once.
 The HTTP client uses reqwest with default features disabled. Existing operations need no additional service.
@@ -24,7 +24,7 @@ bash scripts/verify-platform.sh
 ```
 
 For an already initialized clean checkout, or when refreshing the reviewed
-pin, follow the [canonical component distribution guide](https://github.com/soulsteads/soulsteads-platform/blob/9b1cd292266ca56c4e20004e479198d3e01951dc/docs/component-distribution.md).
+pin, follow the [canonical component distribution guide](https://github.com/soulsteads/soulsteads-platform/blob/eed91af28859ef4f4873ebd7f1f0cb5dc594682b/docs/component-distribution.md).
 Update the exact Gitlink, selected bundle, independent manifest pin, and
 companion checksums together. Keep product-specific native packaging,
 provenance, digest and publication gates in place.
@@ -44,3 +44,5 @@ source-verification gate in CI.
 
 The build also includes the exact `rust-strict-json` component for bounded parsing with duplicate-key rejection. The optional `rust-local-decision` client uses it for local Vela choices. Operator consent, allowed inputs, and execution policy stay in this product.
 The browser viewer uses `ui-theme` for shared color, focus, and spacing tokens.
+
+The optional settings storage uses the reviewed Platform configuration store, CLI, browser reviews, and storage UI components.

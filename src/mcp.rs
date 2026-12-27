@@ -26,7 +26,7 @@ struct AgentComputer {
     job_slot: Arc<Semaphore>,
     browser: Arc<Mutex<BrowserState>>,
     browser_targets: Option<Arc<Policy>>,
-    preferences: crate::settings::Settings,
+    preferences: crate::settings::Preferences,
 }
 
 impl AgentComputer {
@@ -557,7 +557,7 @@ impl ServerHandler for AgentComputer {
                 };
                 return Ok(tool_result(
                     policy
-                        .recommend(browser, task, self.preferences.decision_timeout)
+                        .recommend(browser, task, self.preferences.current().decision_timeout)
                         .await,
                 ));
             }
@@ -624,31 +624,36 @@ impl ServerHandler for AgentComputer {
     }
 }
 
+pub(super) struct BrowserOptions<'a> {
+    pub(super) allowed: bool,
+    pub(super) viewer_key: Option<&'a str>,
+    pub(super) targets: Option<Policy>,
+    pub(super) allow_reviewed_activation: bool,
+    pub(super) preferences: crate::settings::Preferences,
+}
+
 pub(super) fn serve(
     workspace: &Workspace,
     allow_exec: bool,
-    allow_browser: bool,
     artifact: Option<String>,
     receipt: Option<Receipt>,
-    browser_web: Option<&str>,
-    browser_targets: Option<(Policy, bool)>,
-    preferences: crate::settings::Settings,
+    browser: BrowserOptions<'_>,
 ) -> Result<()> {
     workspace.both_owned()?;
     let mut server = AgentComputer::new(
         workspace.clone(),
         allow_exec,
-        allow_browser,
+        browser.allowed,
         artifact,
         receipt,
     );
-    let mut allow_reviewed_activation = false;
-    server.preferences = preferences;
-    if let Some((policy, allow_activation)) = browser_targets {
-        server.browser_targets = Some(Arc::new(policy));
-        allow_reviewed_activation = allow_activation;
-    }
-    serve_stdio(server, browser_web, allow_reviewed_activation)
+    server.preferences = browser.preferences;
+    server.browser_targets = browser.targets.map(Arc::new);
+    serve_stdio(
+        server,
+        browser.viewer_key,
+        browser.allow_reviewed_activation,
+    )
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -677,7 +682,7 @@ fn serve_stdio(
                     server.job_slot.clone(),
                     server.browser_targets.clone(),
                     allow_reviewed_activation,
-                    server.preferences,
+                    server.preferences.clone(),
                 )
                 .await?,
             ),

@@ -12,13 +12,27 @@ path = "src/main.rs"
 
 [dependencies]
 reqwest = { version = "=0.13.5", default-features = false }
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 serde_json = { version = "1", features = ["raw_value"] }
 subtle = "2"
 
 rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "process", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+clap = { version = "4", features = ["derive"] }
+rpassword = "7"
+rusqlite = { version = "=0.38.0", features = ["bundled"] }
+rustix = { version = "1", features = ["fs", "process"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+rustls-pemfile = "2"
+sha2 = "0.10"
+tempfile = "3"
+tokio-postgres = "0.7.19"
+tokio-postgres-rustls = { version = "0.14.0", default-features = false, features = ["ring"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+webpki-roots = "1"
 
 [dev-dependencies]
 rmcp = { version = "=3.16.0", default-features = false, features = ["client"] }

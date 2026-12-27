@@ -1,7 +1,13 @@
 //! Owner-only, loopback view of the same managed Chromium used by MCP.
 use crate::{Result, browser_session::ReviewedNode, browser_targets::Policy, mcp::BrowserState};
+use crate::{
+    config_reviews::Reviews,
+    config_store::Intent,
+    settings_storage::{Projection, Review},
+};
 use axum::{
     Json, Router,
+    body::Bytes,
     extract::{DefaultBodyLimit, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
@@ -32,7 +38,9 @@ struct Viewer {
     key: Arc<[u8]>,
     reviewed_targets: Option<Arc<Policy>>,
     allow_reviewed_activation: bool,
-    preferences: crate::settings::Settings,
+    preferences: crate::settings::Preferences,
+    settings_reviews: Arc<Reviews<(), (Intent, Review)>>,
+    settings_apply: Arc<Mutex<()>>,
     frame: Arc<std::sync::Mutex<FrameCache>>,
     recommendation: Arc<std::sync::Mutex<Option<PendingRecommendation>>>,
 }
@@ -66,7 +74,7 @@ pub(super) async fn start(
     slot: Arc<Semaphore>,
     reviewed_targets: Option<Arc<Policy>>,
     allow_reviewed_activation: bool,
-    preferences: crate::settings::Settings,
+    preferences: crate::settings::Preferences,
 ) -> Result<RunningViewer> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -95,6 +103,8 @@ pub(super) async fn start(
         reviewed_targets,
         allow_reviewed_activation,
         preferences,
+        settings_reviews: Default::default(),
+        settings_apply: Default::default(),
         frame: Default::default(),
         recommendation: Default::default(),
     };
@@ -102,8 +112,12 @@ pub(super) async fn start(
         .route("/", get(index))
         .route("/viewer.css", get(styles))
         .route("/viewer.js", get(script))
-        .route("/api", post(api))
-        .layer(DefaultBodyLimit::max(8192))
+        .route("/settings-storage.js", get(storage_script))
+        .route("/api", post(api).layer(DefaultBodyLimit::max(8192)))
+        .route(
+            "/settings",
+            post(settings_api).layer(DefaultBodyLimit::max(128 * 1024)),
+        )
         .with_state(state);
     eprintln!("Agent Computer Browser: {origin}/ (access key in the private key file)");
     Ok(RunningViewer(tokio::spawn(async move {
@@ -168,6 +182,8 @@ async fn styles(State(s): State<Viewer>, h: HeaderMap) -> Response {
             concat!(
                 include_str!("../vendor/soulsteads-platform/theme.css"),
                 "\n",
+                include_str!("../vendor/soulsteads-platform/config-storage.css"),
+                "\n",
                 include_str!("web/browser.css")
             ),
         )
@@ -186,18 +202,111 @@ async fn script(State(s): State<Viewer>, h: HeaderMap) -> Response {
             .into_response(),
     )
 }
+async fn storage_script(State(s): State<Viewer>, h: HeaderMap) -> Response {
+    if !authorized_host(&s, &h) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    protected(
+        (
+            [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+            include_str!("../vendor/soulsteads-platform/config-storage.js"),
+        )
+            .into_response(),
+    )
+}
 fn reply(status: StatusCode, body: Value) -> Response {
     protected((status, Json(body)).into_response())
 }
 
-async fn api(State(s): State<Viewer>, h: HeaderMap, Json(action): Json<Value>) -> Response {
-    if !authorized_host(&s, &h)
-        || h.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(s.origin.as_str())
-        || !h
-            .get(header::AUTHORIZATION)
+fn authorized_owner(s: &Viewer, h: &HeaderMap) -> bool {
+    authorized_host(s, h)
+        && h.get(header::ORIGIN).and_then(|h| h.to_str().ok()) == Some(s.origin.as_str())
+        && h.get(header::AUTHORIZATION)
             .and_then(|h| h.as_bytes().strip_prefix(b"Bearer "))
             .is_some_and(|key| key.len() == s.key.len() && bool::from(key.ct_eq(&s.key)))
-    {
+}
+
+async fn settings_api(State(s): State<Viewer>, h: HeaderMap, body: Bytes) -> Response {
+    if !authorized_owner(&s, &h) {
+        return reply(
+            StatusCode::FORBIDDEN,
+            json!({"error":"Viewer access denied"}),
+        );
+    }
+    let result: std::result::Result<Value, String> = async {
+        let path = s
+            .preferences
+            .source
+            .as_deref()
+            .ok_or("Start the viewer with a private preferences file.")?;
+        let request =
+            crate::strict_json::parse_object(&body).map_err(|_| "Invalid settings request")?;
+        let mut request = request.into_map();
+        let operation = request
+            .remove("op")
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .ok_or("Invalid settings request")?;
+        let projection = || Projection::load(path).map_err(|error| error.to_string());
+        match operation.as_str() {
+            "status" if request.is_empty() => Ok(json!(
+                projection()?
+                    .status()
+                    .await
+                    .map_err(|error| error.to_string())?
+            )),
+            "preview" if request.len() == 1 => {
+                let intent: Intent = serde_json::from_value(
+                    request.remove("intent").ok_or("Invalid settings review")?,
+                )
+                .map_err(|_| "Invalid settings review")?;
+                let review = projection()?
+                    .preview(&intent)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let mut plan = json!(&review.plan);
+                if let Some(plan) = plan.as_object_mut() {
+                    plan.remove("confirmation");
+                }
+                let ticket = s
+                    .settings_reviews
+                    .issue((), (intent, review))
+                    .map_err(|error| error.to_string())?;
+                Ok(json!({"plan":plan,"ticket":ticket}))
+            }
+            "apply" | "cancel" if request.len() == 1 => {
+                let ticket = request
+                    .get("ticket")
+                    .and_then(Value::as_str)
+                    .and_then(|ticket| uuid::Uuid::parse_str(ticket).ok())
+                    .ok_or("Invalid settings review ticket")?;
+                let (intent, review) = s
+                    .settings_reviews
+                    .take(&(), ticket)
+                    .map_err(|error| error.to_string())?;
+                if operation == "cancel" {
+                    return Ok(json!({"cancelled":true}));
+                }
+                let _apply = s.settings_apply.lock().await;
+                let receipt = review.receipt.clone();
+                let (status, preferences) = projection()?
+                    .confirm(&intent, review, &receipt)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                s.preferences.replace(preferences);
+                Ok(json!(status))
+            }
+            _ => Err("Invalid settings request".into()),
+        }
+    }
+    .await;
+    match result {
+        Ok(data) => reply(StatusCode::OK, data),
+        Err(error) => reply(StatusCode::CONFLICT, json!({"error":error})),
+    }
+}
+
+async fn api(State(s): State<Viewer>, h: HeaderMap, Json(action): Json<Value>) -> Response {
+    if !authorized_owner(&s, &h) {
         return reply(
             StatusCode::FORBIDDEN,
             json!({"error":"Viewer access denied"}),
@@ -246,7 +355,8 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                 }
                 let mut frame = json!({
                     "frame_id":previous.id,"tab":tab,"manual":controlled,"epoch":state.epoch,
-                    "refresh_ms":viewer.preferences.viewer_refresh_ms,
+                    "refresh_ms":viewer.preferences.current().viewer_refresh_ms,
+                    "settings_storage":viewer.preferences.source.is_some(),
                 });
                 if action["known_frame"].as_u64() == Some(previous.id) {
                     frame["same_frame"] = json!(true);
@@ -262,7 +372,9 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                 }
                 Ok(frame)
             } else {
-                Ok(json!({"png":null,"manual":controlled,"epoch":state.epoch}))
+                Ok(json!({"png":null,"manual":controlled,"epoch":state.epoch,
+                    "refresh_ms":viewer.preferences.current().viewer_refresh_ms,
+                    "settings_storage":viewer.preferences.source.is_some()}))
             }
         }
         Some("take") => {
@@ -340,7 +452,7 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                         consume_recommendation(viewer)?;
                         None
                     };
-                    if !action.as_object().is_some_and(|args| args.len() == keys) {
+                    if action.as_object().is_none_or(|args| args.len() != keys) {
                         return Err("Invalid reviewed browser activation".into());
                     }
                     policy
@@ -353,12 +465,12 @@ async fn operate(state: &mut BrowserState, action: &Value, viewer: &Viewer) -> R
                         .as_deref()
                         .ok_or("Reviewed browser tasks are disabled")?;
                     let task = action["task"].as_str().ok_or("Select a reviewed task")?;
-                    if !action.as_object().is_some_and(|args| args.len() == 4) {
+                    if action.as_object().is_none_or(|args| args.len() != 4) {
                         return Err("Invalid reviewed browser task request".into());
                     }
                     consume_recommendation(viewer)?;
                     let decision = policy
-                        .review(browser, task, viewer.preferences.decision_timeout)
+                        .review(browser, task, viewer.preferences.current().decision_timeout)
                         .await?;
                     let mut payload = decision.payload;
                     if let Some((target, name)) = payload["target"].as_str().and_then(|id| {

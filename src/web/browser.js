@@ -8,6 +8,7 @@ let refreshMs = 850;
 let frameId = null, stableFrames = 0;
 let taskCatalog = "", targetCatalog = "";
 let pendingRecommendation = null;
+let storagePanel = null;
 class InputRefused extends Error {}
 class RequestFailed extends Error {}
 const png = /^iVBORw0KGgo[A-Za-z0-9+/=]+$/;
@@ -15,8 +16,8 @@ const supported = new Set(["Tab", "Shift+Tab", "Enter", "Escape", "ArrowLeft", "
   "ArrowUp", "ArrowDown", "Home", "End", "Backspace", "Delete"]);
 const setStatus = (message = "") => { $("status").textContent = message; };
 
-async function request(op, args = {}) {
-  const result = await fetch("/api", {
+async function request(op, args = {}, endpoint = "/api") {
+  const result = await fetch(endpoint, {
     method: "POST", cache: "no-store", credentials: "omit",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({ op, ...args })
@@ -51,6 +52,7 @@ function draw(frame) {
   $("take").disabled = !active || mine;
   $("return").disabled = !mine;
   $("input").hidden = !mine || !active;
+  $("settings-storage").hidden = frame.settings_storage !== true;
   const tasks = mine && active ? frame.reviewed_tasks : null;
   const nextTaskCatalog = tasks?.length ? JSON.stringify(tasks) : "";
   $("recommend").hidden = !tasks?.length;
@@ -167,6 +169,33 @@ async function act(op, args = {}, onAcknowledged = null) {
 }
 $("take").onclick = () => act("take");
 $("return").onclick = () => act("return");
+$("settings-storage").addEventListener("toggle", () => {
+  if (!$("settings-storage").open) {
+    storagePanel?.destroy();
+    storagePanel = null;
+    return;
+  }
+  if (!$("settings-storage").hidden && !storagePanel) {
+    const storage = async (operation, payload) => {
+      try {
+        return await request(operation, payload, "/settings");
+      } catch (error) {
+        if (error instanceof InputRefused || error instanceof RequestFailed) {
+          error.publicMessage = error.message;
+        }
+        throw error;
+      }
+    };
+    storagePanel = window.SoulsteadsConfigStorage.mount($("settings-storage-controls"), {
+      product: "computer",
+      labels: {viewer_refresh_ms: "Viewer refresh interval (ms)", decision_timeout_ms: "Vela decision timeout (ms)"},
+      status: () => storage("status"),
+      preview: (intent) => storage("preview", {intent}),
+      apply: (ticket) => storage("apply", {ticket}),
+      cancel: (ticket) => storage("cancel", {ticket}),
+    });
+  }
+});
 function clearReviewedSelection() {
   pendingRecommendation = null;
   $("reviewed-target").value = "";

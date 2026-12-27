@@ -257,6 +257,41 @@ agent-computer settings init "$HOME/computer-target-demo/preferences.json"
 Pass `--settings "$HOME/computer-target-demo/preferences.json"` to the
 same MCP command. The private preferences file accepts `viewer_refresh_ms`
 (250–5000, default 850) and `decision_timeout_ms` (100–12000, default 3000).
-Restart MCP after changing them. The preferences file carries no workspace,
-tool, or activation grants. An enrolled Agent Manager can edit these two
-preferences in the same file.
+Restart MCP after editing the file directly. An enrolled Agent Manager can
+edit these two preferences in the same file.
+
+### Store or share Computer preferences
+
+Use a host directory with mode `0700` and a preferences file with mode `0600`.
+The standalone storage commands work without an MCP session or a running
+workspace. Every operation that writes first produces a review. Repeat the
+same command with `--confirm` and the code from that review to apply it.
+
+```bash
+preferences="$HOME/computer-target-demo/preferences.json"
+agent-computer settings storage "$preferences" status
+agent-computer settings storage "$preferences" sqlite
+agent-computer settings storage "$preferences" postgres --scope my-computer \
+  --profile /path/to/private-postgres.json
+agent-computer settings storage "$preferences" sync
+```
+
+For shared storage, arrange a dedicated PostgreSQL database with TLS and
+SCRAM authentication. The `soulsteads_computer_settings_owner` login owns the
+`soulsteads_computer_settings` schema. Keep the connection profile in a
+mode-`0600` host file. It contains `host`, `port`, `database`, `password`, and
+an optional `ca_pem` for a private certificate authority. Use the same
+database and scope to join from another installation. `sync` reviews changes
+since the last sync, and `pull` and `publish` review a deliberate choice of
+which copy to use when edits conflict.
+
+With both `--settings` and `--browser-web`, the owner can open **Computer
+preferences** after signing in to the viewer. The panel offers the same
+reviews and applies the saved timings to the running session. A successful
+CLI storage operation takes effect on the next MCP launch.
+
+Only the viewer and Vela timings travel between installations. Credentials,
+endpoint policies, viewer keys, control grants, sessions, and guests stay on
+their own installation. Computer starts with its local preferences even
+when PostgreSQL is offline. Use `sqlite` or **Switch to SQLite** to keep
+those local timings and disconnect that installation from shared storage.

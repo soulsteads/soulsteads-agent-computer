@@ -5,6 +5,32 @@ mod strict_json;
 #[rustfmt::skip]
 #[path = "../vendor/soulsteads-platform/local_decision.rs"]
 mod local_decision;
+#[cfg(unix)]
+#[rustfmt::skip]
+#[allow(dead_code)]
+#[path = "../vendor/soulsteads-platform/product_settings.rs"]
+mod product_settings;
+#[cfg(unix)]
+#[rustfmt::skip]
+#[path = "../vendor/soulsteads-platform/config_cli.rs"]
+mod config_cli;
+#[cfg(unix)]
+#[rustfmt::skip]
+#[path = "../vendor/soulsteads-platform/config_postgres.rs"]
+mod config_postgres;
+#[cfg(target_os = "linux")]
+#[rustfmt::skip]
+#[allow(dead_code)]
+#[path = "../vendor/soulsteads-platform/config_reviews.rs"]
+mod config_reviews;
+#[cfg(unix)]
+#[rustfmt::skip]
+#[path = "../vendor/soulsteads-platform/config_sqlite.rs"]
+mod config_sqlite;
+#[cfg(unix)]
+#[rustfmt::skip]
+#[path = "../vendor/soulsteads-platform/config_store.rs"]
+mod config_store;
 mod artifact;
 mod browser;
 mod browser_session;
@@ -16,6 +42,8 @@ mod mcp;
 mod microvm;
 mod runtime;
 mod settings;
+#[cfg(unix)]
+mod settings_storage;
 
 use runtime::Runtime;
 
@@ -45,6 +73,7 @@ Usage (prefix a command with --runtime docker to use rootless Docker):
   agent-computer mcp <workspace> [--allow-exec] [--allow-browser] [--browser-web <new-key-file>] [--read-artifact <filename>] [--read-job <receipt-dir> <job-id>]
     [--settings <private-json-file>] [--vela-browser-targets <private-json-file>] [--allow-reviewed-browser-activation]
   agent-computer settings init <new-private-json-file>
+  agent-computer settings storage <private-json-file> <status|sqlite|postgres|sync|pull|publish>
   agent-computer artifact read <workspace> <filename>
   agent-computer artifact export <workspace> <filename> > local-file
   agent-computer artifact import <workspace> <filename> [--binary] < local-file
@@ -482,10 +511,7 @@ fn run(args: &[String]) -> Result<u8> {
             let browser_target_policy = browser_target_policy
                 .map(browser_targets::Policy::load)
                 .transpose()?;
-            let preferences = preferences
-                .map(settings::Settings::load)
-                .transpose()?
-                .unwrap_or_default();
+            let preferences = settings::Preferences::open(preferences)?;
             let workspace = Workspace::new(id, runtime)?;
             let receipt = read_job
                 .map(|(dir, job)| job_receipt::Receipt::new(dir, &workspace, job))
@@ -494,12 +520,15 @@ fn run(args: &[String]) -> Result<u8> {
             mcp::serve(
                 &workspace,
                 allow_exec,
-                allow_browser,
                 artifact,
                 receipt,
-                browser_web,
-                browser_target_policy.map(|policy| (policy, allow_reviewed_activation)),
-                preferences,
+                mcp::BrowserOptions {
+                    allowed: allow_browser,
+                    viewer_key: browser_web,
+                    targets: browser_target_policy,
+                    allow_reviewed_activation,
+                    preferences,
+                },
             )?;
         }
         ["artifact", "import", id, name] | ["artifact", "import", id, name, "--binary"] => {
@@ -561,6 +590,8 @@ fn run(args: &[String]) -> Result<u8> {
         }
         #[cfg(unix)]
         ["settings", "init", path] => settings::init(path)?,
+        #[cfg(unix)]
+        ["settings", "storage", args @ ..] => settings_storage::cli(args)?,
         ["job", "status", root, id, job] => {
             let workspace = Workspace::new(id, runtime)?;
             println!(

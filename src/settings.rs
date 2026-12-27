@@ -1,6 +1,9 @@
 //! Operator preferences kept separate from MCP permission grants.
 use crate::Result;
 use serde_json::Value;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
 use std::{fs, io::Read as _, time::Duration};
 
 const MAX_SETTINGS_BYTES: u64 = 16 * 1024;
@@ -9,6 +12,39 @@ const MAX_SETTINGS_BYTES: u64 = 16 * 1024;
 pub(super) struct Settings {
     pub(super) viewer_refresh_ms: u64,
     pub(super) decision_timeout: Duration,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct Preferences {
+    #[cfg(target_os = "linux")]
+    pub(super) source: Option<PathBuf>,
+    current: Arc<RwLock<Settings>>,
+}
+
+impl Preferences {
+    pub(super) fn open(path: Option<&str>) -> Result<Self> {
+        let current = path.map(Settings::load).transpose()?.unwrap_or_default();
+        Ok(Self {
+            #[cfg(target_os = "linux")]
+            source: path.map(PathBuf::from),
+            current: Arc::new(RwLock::new(current)),
+        })
+    }
+
+    pub(super) fn current(&self) -> Settings {
+        *self
+            .current
+            .read()
+            .expect("preference reads are infallible")
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn replace(&self, updated: Settings) {
+        *self
+            .current
+            .write()
+            .expect("preference writes are infallible") = updated;
+    }
 }
 
 impl Default for Settings {
@@ -25,7 +61,7 @@ impl Settings {
         Self::parse(&read_private(path, MAX_SETTINGS_BYTES)?)
     }
 
-    fn parse(bytes: &[u8]) -> Result<Self> {
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self> {
         let document =
             crate::strict_json::parse_object(bytes).map_err(|error| error.to_string())?;
         let document = document.as_map();
