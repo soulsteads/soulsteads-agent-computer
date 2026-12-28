@@ -1,10 +1,10 @@
-Soulsteads Agent Computer 0.2.0 - third-party notices
+Soulsteads Agent Computer 0.3.0 - third-party notices
 
 These notices cover the locked executable and its build dependencies
 on Linux and macOS for x86-64 and ARM64.
 
-Cargo.toml SHA-256: 4faf71d85572067af3ab6e4634a0b2acefaeab9d31df79b96d4229b8f2449fbb
-Cargo.lock SHA-256: bf4ed079a0a08d31442205ae089259279fdb30af71f751625cc208507e031d05
+Cargo.toml SHA-256: 052c141016cf2f8c33e452909779e32f8736a66243564039962f5dd04f495d71
+Cargo.lock SHA-256: 8987e6bfabd8776720bbd43f4f37c0d7522b38b10529fccca5bcf153677fd863
 Distinct crates across the selected builds: 201
 
 DEPENDENCY INDEX
