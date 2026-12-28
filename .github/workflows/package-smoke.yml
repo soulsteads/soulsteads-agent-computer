@@ -59,6 +59,16 @@ jobs:
           python-version: '3.12'
       - name: Verify pinned Platform submodule and source snapshots
         run: bash scripts/verify-platform.sh
+      - name: Exercise the stable root installer on this native runner
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          install_home=$(mktemp -d "$RUNNER_TEMP/computer-published-install.XXXXXXXX")
+          install_home=$(cd "$install_home" && pwd -P)
+          trap 'rm -rf -- "$install_home"' EXIT
+          cat install.sh | env -u SOULSTEADS_BIN_DIR HOME="$install_home" TMPDIR="$install_home" bash
+          test -x "$install_home/.soulsteads/bin/agent-computer"
+          "$install_home/.soulsteads/bin/agent-computer" --version
       - name: Check source and license inputs
         run: |
           set -euo pipefail

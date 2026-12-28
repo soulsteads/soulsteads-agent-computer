@@ -59,3 +59,8 @@ PYLEGAL
 # 3acb9dde07738eebe58d3f11fbcb55e620de1c2619c4439c6dd1fc27977f0f2e
 printf '%s  %s\n' '63f909549c59d375affb37ab40a3cf3dc72198af565256afda91589af4079866' 'vendor/soulsteads-build.sha256' | shasum -a 256 -c -
 (cd vendor && shasum -a 256 -c soulsteads-build.sha256)
+
+# Self-contained root installer generated from separately reviewed Platform
+# 9b6ca700951344a78773d9ed1184d2233bb0e1ee (not the runtime gitlink).
+[[ -f install.sh && ! -L install.sh && -x install.sh ]]
+printf '%s  %s\n' 'fe9132d2c6b6739a49d4df7119d0d1614e398e4213049fb6952bb4e74de7934b' 'install.sh' | shasum -a 256 -c -

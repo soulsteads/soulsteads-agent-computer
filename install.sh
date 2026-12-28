@@ -5,9 +5,205 @@ agent_computer_install() (
     umask 077
 
     die() { printf 'agent-computer install: %s\n' "$*" >&2; exit 1; }
+    base="https://github.com/soulsteads/soulsteads-agent-computer"
+    source_verify=scripts/verify-platform.sh
+    executables=agent-computer
+    require() { command -v "$1" >/dev/null || die "missing $1"; }
+    # SPDX-License-Identifier: Apache-2.0
+# The published release is the authority for dynamic installs. No user-supplied
+# host, metadata endpoint, shell interpolation, arbitrary asset, or fallback.
+resolve_tag() {
+  local endpoint response effective code
+  if [[ -n $version ]]; then
+    endpoint="$base/releases/tag/$version"
+  else
+    endpoint="$base/releases/latest"
+  fi
+  response=$(curl -q --fail --silent --show-error --head --location --max-redirs 5 \
+    --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 30 \
+    --output /dev/null --write-out '%{http_code}\t%{url_effective}' "$endpoint") \
+    || die 'Could not resolve the official published GitHub release.'
+  IFS=$'\t' read -r code effective <<< "$response"
+  [[ $code == 200 && $effective == "$base/releases/tag/"* ]] || die 'Unexpected published release location.'
+  tag=${effective#"$base/releases/tag/"}
+  [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ${#tag} -le 40 \
+    && $response == "$code"$'\t'"$base/releases/tag/$tag" ]] || die 'Expected a concrete numeric release tag.'
+  [[ -z $version || $version == "$tag" ]] || die 'Published tag differs from the requested version.'
+}
+
+fetch() {
+  local output=$1 limit=$2 duration=$3 url=$4 response code effective host
+  response=$(curl -q --fail --silent --show-error --location --max-redirs 5 \
+    --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time "$duration" \
+    --max-filesize "$limit" --output "$output" --write-out '%{http_code}\t%{url_effective}' "$url") \
+    || die 'GitHub download failed; no artifact was installed.'
+  IFS=$'\t' read -r code effective <<< "$response"
+  [[ $code == 200 && $effective == https://* ]] || die 'GitHub did not return a successful download.'
+  host=${effective#https://}
+  host=${host%%/*}
+  case "$host" in
+    github.com|release-assets.githubusercontent.com|objects.githubusercontent.com) ;;
+    *) die 'Unexpected GitHub release attachment location.';;
+  esac
+  [[ $(wc -c < "$output" | tr -d ' ') -le $limit ]] || die 'Release download exceeds the approved size.'
+}
+
+verify_checksum_manifest() {
+  local manifest=$1 row name sum count=0 seen=$'\n'
+  local pattern='^([a-f0-9]{64})  ([A-Za-z0-9_+.-]+)$'
+  digest=
+  # Product adapter supplies exact full payload names (never globs or guesses).
+  # Reject malformed lines, duplicates, unknown names, omitted payloads,
+  # incomplete final lines and a missing selected digest.
+  while true; do
+    row=
+    if ! IFS= read -r row; then
+      [[ -z $row ]] || die 'Incomplete SHA256SUMS line.'
+      break
+    fi
+    [[ $row =~ $pattern ]] || die 'Malformed SHA256SUMS line.'
+    sum=${BASH_REMATCH[1]} name=${BASH_REMATCH[2]}
+    [[ $expected_names == *$'\n'"$name"$'\n'* ]] || die 'Unexpected SHA256SUMS payload.'
+    [[ $seen != *$'\n'"$name"$'\n'* ]] || die 'Duplicate SHA256SUMS payload.'
+    seen="$seen$name"$'\n'
+    count=$((count+1))
+    if [[ $name == "$asset" ]]; then digest=$sum; fi
+  done < "$manifest"
+  [[ $count == "$expected_count" && -n $digest ]] || die 'SHA256SUMS is missing the required release payloads.'
+}
+    # SPDX-License-Identifier: Apache-2.0
+# Source acquisition only. A generated product installer supplies fixed base,
+# source_verify, private work, die and require. The caller owns its lock,
+# build output, publication and any separately authorized setup.
+git_safe() { git -c credential.helper= -c submodule.recurse=false -c http.followRedirects=false "$@"; }
+
+resolve_source() {
+  local inherited_git ref branch
+  require git
+  # Discard inherited Git configuration/identity. A caller may be inside a
+  # checkout whose local URL rewrites differ from official source, or set
+  # TMPDIR inside that checkout.
+  for inherited_git in ${!GIT_@}; do unset "$inherited_git"; done
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  export GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https GIT_ASKPASS=/bin/false
+  export GIT_CEILING_DIRECTORIES="$work"
+  git_safe init -q --bare --template= "$work/lookup"
+  ref=$(git_safe -C "$work/lookup" ls-remote --refs "$base.git" refs/heads/main) || die 'Could not resolve official source.'
+  IFS=$'\t' read -r revision branch <<< "$ref"
+  [[ $revision =~ ^[a-f0-9]{40}$ && $branch == refs/heads/main && $ref == "$revision"$'\t'"$branch" ]] || die 'Invalid source revision.'
+}
+
+checkout_source() {
+  source_dir="$work/source"
+  [[ ${revision:-} =~ ^[a-f0-9]{40}$ && ! -e $source_dir && ! -L $source_dir ]] || die 'Invalid or already prepared source checkout.'
+  git_safe init -q --template= "$source_dir"
+  git_safe -C "$source_dir" remote add origin "$base.git"
+  git_safe -C "$source_dir" fetch --no-tags --depth=1 origin "$revision" || die 'Could not fetch the exact source revision.'
+  git_safe -C "$source_dir" checkout -q --detach "$revision" || die 'Could not check out official source.'
+  (
+    cd "$source_dir"
+    [[ $(git rev-parse HEAD) == "$revision" ]] || die 'Source revision mismatch.'
+    [[ -f build.sh && ! -L build.sh && -x build.sh ]] || die 'This source revision has no supported build.sh.'
+    [[ $(git ls-tree HEAD -- build.sh) == 100755\ blob\ *$'\tbuild.sh' ]] || die 'Source build entrypoint is not tracked.'
+  )
+}
+
+verify_source_checkout() (
+  cd "$source_dir"
+  [[ $(git rev-parse HEAD) == "$revision" ]] || die 'Source revision mismatch.'
+  # Existing reviewed consumers have exactly one canonical Platform submodule.
+  [[ $(git ls-tree -r HEAD | awk '$1 == "160000" {print $4}') == platform ]] || die 'Unexpected source submodules.'
+  [[ -f .gitmodules && ! -L .gitmodules ]] || die 'Missing canonical Platform submodule declaration.'
+  git config --no-includes --blob HEAD:.gitmodules -z --list |
+    cmp -s - <(printf '%s\0' $'submodule.platform.path\nplatform' \
+      $'submodule.platform.url\nhttps://github.com/soulsteads/soulsteads-platform') || die 'Unexpected source submodule URL.'
+  case "$source_verify" in
+    scripts/verify-platform.sh|scripts/verify-platform-source.sh|scripts/verify-platform-checkout.sh) ;;
+    *) die 'Unknown product source verification hook.';;
+  esac
+  [[ -f "$source_verify" && ! -L "$source_verify" ]] || die 'Missing source verification hook.'
+  entry=$(git ls-tree HEAD -- "$source_verify")
+  [[ $entry == 100755\ blob\ *$'\t'"$source_verify" || $entry == 100644\ blob\ *$'\t'"$source_verify" ]] || die 'Source verification hook is not a tracked regular file.'
+  bash "$source_verify"
+)
+    # SPDX-License-Identifier: Apache-2.0
+# Private staged executable probe. identity is a fixed reviewed adapter
+# literal. No publication or product initialization; caller owns diagnostics.
+probe_version() {
+  local executable=$1 expected=${2-} identity=${3:-$executables} reported probe_dir
+  version_probe_error=
+  verified_version=
+  probe_dir=$(mktemp -d "$work/version-home.XXXXXXXX") || {
+    version_probe_error='Could not prepare the private version check.'
+    return 1
+  }
+  # A checksum proves bytes, not compatibility. Run only --version with an
+  # isolated HOME and no inherited configuration, credentials or product env.
+  chmod 700 "$executable" || {
+    version_probe_error='Could not prepare the staged executable.'
+    return 1
+  }
+  reported=$(cd "$probe_dir" && env -i PATH="$PATH" HOME="$probe_dir" TMPDIR="$work" \
+    XDG_CONFIG_HOME="$probe_dir/.config" XDG_DATA_HOME="$probe_dir/.local/share" \
+    "$executable" --version 2>/dev/null) || {
+    version_probe_error='The verified executable cannot run on this system.'
+    return 1
+  }
+  if [[ -n $expected ]]; then
+    [[ $reported == "$identity $expected" ]] || {
+      version_probe_error='Executable version differs from the selected release.'
+      return 1
+    }
+  else
+    [[ $reported == "$identity "* && ${#reported} -le 128 && $reported != *$'\n'* ]] || {
+      version_probe_error='Source executable did not report the expected product identity.'
+      return 1
+    }
+  fi
+  verified_version=$reported
+}
+    install_directory() {
+  local path=$1 action=${2:-check} rest part next parent=/ owner=0 mode metadata identity
+  local error="Unsafe install directory: $path. Use an absolute user-owned path without symlink or group/world-writable components."
+  if [[ $action == temp ]]; then
+    error="Unsafe temporary directory: $path. Set TMPDIR to a private directory you own or use the system temporary directory."
+  fi
+  [[ $path == /* && $path != */ && $path != *//* && $path != *$'\n'* && $path != *$'\r'* ]] || die "$error"
+  rest=${path#/}
+  while [[ -n $rest ]]; do
+    part=${rest%%/*}
+    if [[ $rest == */* ]]; then rest=${rest#*/}; else rest=; fi
+    [[ $part != . && $part != .. ]] || die "$error"
+    next=${parent%/}/$part
+    [[ ! -L $next ]] || die "$error"
+    if [[ ! -e $next ]]; then
+      [[ $owner == "$EUID" && $action != existing && $action != temp ]] || die "$error"
+      if [[ $action == create ]]; then
+        # Concurrent installs may have made the same directory. Check it below.
+        mkdir -m 700 -- "$next" 2>/dev/null || [[ -d $next ]] || die "Cannot create install directory: $next"
+      else
+        parent=$next
+        continue
+      fi
+    fi
+    [[ -d $next && ! -L $next ]] || die "$error"
+    metadata=$(stat "${stat_args[@]}" "$next") || die "$error"
+    read -r owner mode identity <<< "$metadata"
+    [[ $mode =~ ^[0-7]{1,4}$ && ( $owner == 0 || $owner == "$EUID" ) ]] || die "$error"
+    # Only the download scratch parent may be a root-owned sticky directory.
+    if [[ $action == temp && -z $rest && $owner == 0 ]] && (( (8#$mode & 01000) != 0 )); then return; fi
+    (( (8#$mode & 0022) == 0 )) || die "$error"
+    parent=$next
+  done
+  [[ $owner == "$EUID" ]] || die "$error"
+  if [[ $action == create || $action == existing ]]; then printf '%s\n' "$identity"; fi
+}
     usage() {
         cat <<'USAGE'
-Usage: bash install.sh                       # install the pinned public release
+Usage: bash install.sh                       # install the latest stable public release
+       bash install.sh --replace             # explicitly replace a differing installed CLI
+       bash install.sh --source [--replace] [--bin-dir ABSOLUTE_PATH]
+       bash install.sh [--version vX.Y.Z | --source] --dry-run
        bash install.sh --version vX.Y.Z [--bin-dir ABSOLUTE_PATH]
        bash install.sh --version vX.Y.Z --release-dir ABSOLUTE_PATH [--bin-dir ABSOLUTE_PATH]
        bash install.sh --version vX.Y.Z --github-cli [--bin-dir ABSOLUTE_PATH]
@@ -15,23 +211,25 @@ Usage: bash install.sh                       # install the pinned public release
 Install a versioned agent-computer release into ~/.soulsteads/bin by default.
 Use --release-dir for already downloaded assets and SHA256SUMS, or
 --github-cli with an already authenticated GitHub CLI for a private release.
-This does not install Podman, change permissions, or start a service.
+Default and source installs reuse an identical CLI or refuse a differing file;
+--replace explicitly selects replacement. The existing exact --version routes
+retain their documented replacement behavior. This does not install Podman,
+change permissions, or start a service.
 USAGE
     }
 
-    # A bare install uses the reviewed public release; explicit commands keep their tag.
-    if [ "$#" -eq 0 ]; then
-        set -- --version v0.2.0
-    fi
-    tag='' bindir='' release_dir='' via_gh=false
+    version= tag= bindir= release_dir= via_gh=false source=0 dry_run=0 replace=0
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --help|-h) usage; exit 0 ;;
-            --github-cli) via_gh=true; shift ;;
+            --github-cli) [ "$via_gh" = false ] || die "duplicate --github-cli"; via_gh=true; shift ;;
+            --source) [ "$source" = 0 ] || die "duplicate --source"; source=1; shift ;;
+            --dry-run) [ "$dry_run" = 0 ] || die "duplicate --dry-run"; dry_run=1; shift ;;
+            --replace) [ "$replace" = 0 ] || die "duplicate --replace"; replace=1; shift ;;
             --version|--bin-dir|--release-dir)
                 [ "$#" -ge 2 ] && [ -n "$2" ] || die "missing value for $1"
                 case "$1" in
-                    --version) tag=$2 ;;
+                    --version) [ -z "$version" ] || die "duplicate --version"; version=$2 ;;
                     --bin-dir) bindir=$2 ;;
                     --release-dir) release_dir=$2 ;;
                 esac
@@ -39,8 +237,22 @@ USAGE
             *) die "unknown option: $1" ;;
         esac
     done
-    [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
-        die "supply an exact release tag with --version vX.Y.Z"
+    if [ -n "$version" ]; then
+        [[ "$version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ${#version} -le 40 ]] ||
+            die "supply an exact release tag with --version vX.Y.Z"
+    fi
+    if [ "$source" = 1 ]; then
+        [ -z "$version" ] && [ -z "$release_dir" ] && [ "$via_gh" = false ] || die "--source cannot be combined with a release selection"
+    elif [ -n "$release_dir" ] || [ "$via_gh" = true ]; then
+        [ -n "$version" ] || die "offline or authenticated downloads require an exact --version"
+        [ "$dry_run" = 0 ] || die "--dry-run is for the public release or source selection"
+    fi
+    [ "$dry_run" = 0 ] || [ "$replace" = 0 ] || die "--replace is not needed for --dry-run"
+    replace_allowed=$replace
+    # A previously supported exact-version command intentionally replaces its
+    # installed CLI, including offline and expressly authenticated routes.
+    [ -z "$version" ] || replace_allowed=1
+    tag=$version
     [ -n "$bindir" ] || bindir="${HOME:?HOME is not set}/.soulsteads/bin"
     [[ "$bindir" = /* ]] || die "--bin-dir must be an absolute path"
     if [ -n "$release_dir" ]; then
@@ -56,17 +268,75 @@ USAGE
         *) die "no release package for this platform (supported: x86-64 and ARM64 on Linux and macOS)" ;;
     esac
     repo=soulsteads/soulsteads-agent-computer
-    asset="agent-computer-${tag}-${target}.tar.gz"
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/agent-computer-install.XXXXXXXX")
-    staging=
+    temp_dir=${TMPDIR:-/tmp}
+    if [ "$source" = 1 ]; then
+        [[ $EUID != 0 && ${HOME:-} == /* && $temp_dir == /* ]] || die 'Run source builds as an ordinary user with absolute HOME and TMPDIR.'
+        require stat
+        if stat -c '%u %a %d:%i' / >/dev/null 2>&1; then
+            stat_args=(-c '%u %a %d:%i')
+        else
+            stat_args=(-f '%u %Lp %d:%i')
+        fi
+        bindir=${bindir%/}
+        install_directory "$bindir"
+        temp_dir=$(cd -P -- "$temp_dir" && pwd -P) || die 'Could not resolve TMPDIR.'
+        install_directory "$temp_dir" temp
+    fi
+    tmp=$(mktemp -d "$temp_dir/agent-computer-install.XXXXXXXX")
+    staging= staging_dir=
     cleanup() {
         [ -z "$staging" ] || rm -f -- "$staging"
+        [ -z "$staging_dir" ] || rmdir -- "$staging_dir"
         rm -rf -- "$tmp"
     }
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
-
+    work=$tmp
+    if [ "$source" = 1 ]; then
+                resolve_source
+        if [ "$dry_run" = 1 ]; then
+            printf 'Agent Computer source (%s)\nCommit: %s\n' "$target" "$revision"
+            exit 0
+        fi
+        checkout_source
+        (
+            cd "$source_dir"
+            [[ $(git rev-parse HEAD) == "$revision" ]] || die 'Source revision mismatch.'
+            [[ -f build.sh && ! -L build.sh && -x build.sh && -f Cargo.lock && ! -L Cargo.lock ]] || die 'This source revision has no supported locked build.sh.'
+            [[ $(git ls-tree HEAD -- build.sh) == 100755\ blob\ *$'\tbuild.sh' && $(git ls-tree HEAD -- Cargo.lock) == 100644\ blob\ *$'\tCargo.lock' ]] || die 'Source build or lock is not tracked.'
+            verify_source_checkout
+            mkdir -m 700 "$tmp/source-install"
+            ./build.sh --install-dir "$tmp/source-install"
+            [[ -z $(git status --porcelain --untracked-files=no) ]] || die 'Source build changed tracked files.'
+            for file in LICENSE NOTICE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256; do
+                [[ -f $file && ! -L $file && -s $file && $(git ls-tree HEAD -- "$file") == 100644\ blob\ *$'\t'"$file" ]] || die 'Missing source legal notice.'
+                cp -- "$file" "$tmp/$file"
+            done
+            shasum -a 256 -c THIRD-PARTY-NOTICES.sha256 >/dev/null || die 'Source dependency notice digest mismatch.'
+            for file in Cargo.toml Cargo.lock; do
+                sum=$(shasum -a 256 "$file" | cut -d ' ' -f1)
+                grep -Fx "$file SHA-256: $sum" THIRD-PARTY-NOTICES >/dev/null || die 'Source dependency notice does not match locked inputs.'
+            done
+        )
+        shopt -s nullglob dotglob
+        entries=("$tmp/source-install"/*)
+        [[ ${#entries[@]} == 1 && ${entries[0]} == "$tmp/source-install/agent-computer" && -f ${entries[0]} && ! -L ${entries[0]} && -x ${entries[0]} && -s ${entries[0]} ]] || die 'Source build did not produce the expected single executable.'
+        cp -- "$tmp/source-install/agent-computer" "$tmp/agent-computer"
+        chmod 0755 "$tmp/agent-computer"
+        probe_version "$tmp/agent-computer" "" agent-computer || die "$version_probe_error"
+        installed_version=$verified_version
+        sum=$(shasum -a 256 "$tmp/agent-computer")
+        [[ ${sum%% *} =~ ^[a-f0-9]{64}$ ]] || die 'Could not digest source executable.'
+        expected="source-$revision-${sum%% *}"
+        notices=true
+        notice_files=(LICENSE NOTICE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256)
+    else
+    if [ -z "$release_dir" ] && [ "$via_gh" = false ]; then
+        command -v curl >/dev/null 2>&1 || die "curl is required to download assets"
+        resolve_tag
+    fi
+    asset="agent-computer-${tag}-${target}.tar.gz"
     if [ -z "$release_dir" ]; then
         release_dir=$tmp
         if [ "$via_gh" = true ]; then
@@ -75,14 +345,23 @@ USAGE
                 --pattern "$asset" --pattern SHA256SUMS ||
                 die "could not download both assets for $tag using GitHub CLI"
         else
-            command -v curl >/dev/null 2>&1 || die "curl is required to download assets"
-            base="https://github.com/$repo/releases/download/$tag"
-            for name in SHA256SUMS "$asset"; do
-                curl --fail --silent --show-error --location --proto '=https' \
-                    --proto-redir '=https' --connect-timeout 15 --max-time 180 \
-                    --max-filesize 104857600 --output "$tmp/$name" "$base/$name" ||
-                    die "could not download $name for $tag; for a private release use --github-cli"
-            done
+            expected_names=$(printf '\n%s\n' \
+                "agent-computer-$tag-x86_64-unknown-linux-gnu.tar.gz" \
+                "agent-computer-$tag-aarch64-unknown-linux-gnu.tar.gz" \
+                "agent-computer-$tag-x86_64-apple-darwin.tar.gz" \
+                "agent-computer-$tag-aarch64-apple-darwin.tar.gz" \
+                "agent-computer_${tag#v}-1_amd64.deb" \
+                "agent-computer_${tag#v}-1_arm64.deb" \
+                provenance.json)
+            expected_names="$expected_names"$'\n'
+            expected_count=7
+            fetch "$tmp/SHA256SUMS" 65536 30 "$base/releases/download/$tag/SHA256SUMS"
+            verify_checksum_manifest "$tmp/SHA256SUMS"
+            if [ "$dry_run" = 1 ]; then
+                printf 'Agent Computer %s (%s)\nDownload: %s\nSHA-256: %s\n' "$tag" "$target" "$base/releases/download/$tag/$asset" "$digest"
+                exit 0
+            fi
+            fetch "$tmp/$asset" 104857600 180 "$base/releases/download/$tag/$asset"
         fi
     fi
 
@@ -118,7 +397,7 @@ USAGE
     [ "${digest%% *}" = "$expected" ] || die "checksum mismatch for $asset"
 
     # Stream only the expected member, never extract archive paths onto the host.
-    members=$(tar -tzf "$archive") || die "invalid release archive"
+    members=$(unset TAR_OPTIONS; tar -tzf "$archive") || die "invalid release archive"
     notices=false
     notice_files=(LICENSE THIRD-PARTY-NOTICES THIRD-PARTY-NOTICES.sha256)
     case "$members" in
@@ -133,26 +412,45 @@ USAGE
             [ "$tag" = v0.1.0 ] || die "release notices missing" ;;
         *) die "release archive must contain only agent-computer and the release notices" ;;
     esac
-    tar -xzOf "$archive" agent-computer > "$tmp/agent-computer" || die "cannot read the release binary"
+    (unset TAR_OPTIONS; tar -xzOf "$archive" agent-computer) > "$tmp/agent-computer" || die "cannot read the release binary"
     [ -s "$tmp/agent-computer" ] || die "release binary is empty"
     chmod 0755 "$tmp/agent-computer"
-    installed_version=$("$tmp/agent-computer" --version) ||
-        die "release binary did not run on this host"
-    [ "$installed_version" = "agent-computer ${tag#v}" ] ||
-        die "release binary version does not match $tag"
+    if ! probe_version "$tmp/agent-computer" "${tag#v}" agent-computer; then
+        case "$version_probe_error" in
+            'Executable version differs from the selected release.') die "release binary version does not match $tag" ;;
+            *) die "release binary did not run on this host" ;;
+        esac
+    fi
+    installed_version=$verified_version
+    if [ "$notices" = true ]; then
+        for file in "${notice_files[@]}"; do
+            (unset TAR_OPTIONS; tar -xzOf "$archive" "$file") > "$tmp/$file"
+            [ -s "$tmp/$file" ] || die "empty notice file"
+        done
+    fi
+    fi
 
-    mkdir -p -- "$bindir"
-    bindir=$(cd -- "$bindir" && pwd -P)
+    if [ "$source" = 1 ]; then
+        install_identity=$(install_directory "$bindir" create)
+        [[ $(install_directory "$bindir" existing) == "$install_identity" ]] || die 'Source install directory changed.'
+    else
+        mkdir -p -- "$bindir"
+        bindir=$(cd -- "$bindir" && pwd -P)
+    fi
     destination="$bindir/agent-computer"
     [ ! -L "$destination" ] && { [ ! -e "$destination" ] || [ -f "$destination" ]; } ||
         die "refusing to replace a symlink or non-file at $destination"
+    same_existing=false
+    same_binary() {
+        [[ -f $destination && ! -L $destination && -x $destination ]] && cmp -s -- "$tmp/agent-computer" "$destination"
+    }
+    if [ "$replace_allowed" = 0 ] && [ -e "$destination" ]; then
+        same_binary || die 'Refusing to overwrite a differing executable. Use --replace to choose replacement explicitly.'
+        same_existing=true
+    fi
     if [ "$notices" = true ]; then
         # Keep notices outside PATH and retain the old set when upgrading.
         notice_dir="$bindir/.agent-computer-notices-$expected"
-        for file in "${notice_files[@]}"; do
-            tar -xzOf "$archive" "$file" > "$tmp/$file"
-            [ -s "$tmp/$file" ] || die "empty notice file"
-        done
         if mkdir -m 700 -- "$notice_dir" 2>/dev/null; then
             for file in "${notice_files[@]}"; do
                 cp -- "$tmp/$file" "$notice_dir/"
@@ -165,12 +463,35 @@ USAGE
             done
         fi
     fi
-    staging=$(mktemp "$bindir/.agent-computer.XXXXXXXX")
-    cp -- "$tmp/agent-computer" "$staging"
-    chmod 0755 "$staging"
-    mv -f -- "$staging" "$destination"
-    staging=
-    printf 'Installed %s at %s\n' "$installed_version" "$destination"
+    if [ "$source" = 1 ]; then
+        [[ $(install_directory "$bindir" existing) == "$install_identity" && ! -L "$destination" && ( ! -e "$destination" || -f "$destination" ) ]] || die 'Source install directory or destination changed.'
+    fi
+    if [ "$replace_allowed" = 1 ]; then
+        staging=$(mktemp "$bindir/.agent-computer.XXXXXXXX")
+        cp -- "$tmp/agent-computer" "$staging"
+        chmod 0755 "$staging"
+        mv -f -- "$staging" "$destination"
+        staging=
+    elif [ "$same_existing" = true ]; then
+        same_binary || die 'Installed executable changed; refusing to replace it.'
+    else
+        # Link a privately staged, correctly named file into the destination
+        # directory, rather than treating the destination name as a directory.
+        staging_dir=$(mktemp -d "$bindir/.agent-computer.XXXXXXXX")
+        staging="$staging_dir/agent-computer"
+        cp -- "$tmp/agent-computer" "$staging"
+        chmod 0755 "$staging"
+        if (cd -P -- "$bindir" && ln -- "$staging" . 2>/dev/null); then
+            [[ ! -L $destination && $destination -ef $staging ]] || die 'Could not verify CLI publication.'
+        elif ! same_binary; then
+            die 'Refusing to overwrite a differing executable. Use --replace to choose replacement explicitly.'
+        fi
+    fi
+    if [ "$source" = 1 ]; then
+        printf 'Installed %s from official main %s at %s\n' "$installed_version" "$revision" "$destination"
+    else
+        printf 'Installed %s at %s\n' "$installed_version" "$destination"
+    fi
     case ":$PATH:" in
         *":$bindir:"*) ;;
         *) printf 'Add %s to your PATH to run agent-computer by name.\n' "$bindir" ;;

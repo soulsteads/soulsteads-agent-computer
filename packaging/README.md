@@ -17,7 +17,7 @@ Linux qualification uses Ubuntu 24.04. Check the Debian runtime requirements wit
 
 ## Bash
 
-The installer pins v0.2.0 and selects the native archive for your host. It checks the exact archive checksum from the release and runs the version check before replacing `~/.soulsteads/bin/agent-computer`. It stores the matching license and notices under a hidden directory beside the executable. It does not move or remove a prior executable in `~/.local/bin`.
+The installer selects the latest stable GitHub release and the native archive for your host. It checks the exact archive checksum from the release and checks the version before installing `~/.soulsteads/bin/agent-computer`. The new default and source modes reuse identical installed bytes and refuse a differing executable unless you explicitly use `--replace`. Existing exact `--version` commands retain checked replacement. It stores the matching license and notices under a hidden directory beside the executable. It does not move or remove a prior executable in `~/.local/bin`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
@@ -28,6 +28,8 @@ Verify the exact installed path before using PATH, which may still select an old
 ```bash
 "$HOME/.soulsteads/bin/agent-computer" --version
 ```
+
+To install an exact published version, use the same Bash entry point ending in `| bash -s -- --version v0.2.0`. Use `| bash -s -- --source` to build the official main revision locally (Git, Python 3 for source verification, and the supported Rust toolchain/native build prerequisites are required). Both install only the CLI, not the Linux engine.
 
 From the repository, use a previously downloaded archive and manifest with an absolute path. Choose a separate destination to test before upgrading.
 
@@ -66,3 +68,7 @@ Test a generated formula in a local tap with `brew install` and `brew test` befo
 2. The pull request validates all four native platforms. After review and merge, dispatch **Native package smoke** from `main` with the full tested commit as `expected_sha`. A main dispatch saves the per-runner Rust dependency cache.
 3. Download `agent-computer-verified-<sha>-attempt-<n>` from one successful dispatch. Check `provenance.json` against the main SHA, workflow run, attempt, target set and Cargo.lock digest. Run `shasum -a 256 -c SHA256SUMS`. A retry needs all four platforms from the same attempt.
 4. Stage the four archives, two Debian packages, provenance and manifest in the exact tag’s GitHub draft. Compare the staged bytes and verify the tag before publishing. The published-event job reads the existing GitHub release and checks the tag and checksums. It never uploads files or rebuilds the CLI.
+
+## Maintain the root installer
+
+`install.sh` is self-contained generated Bash from [Platform at `9b6ca700`](https://github.com/soulsteads/soulsteads-platform/tree/9b6ca700951344a78773d9ed1184d2233bb0e1ee/tooling/installer). Maintainers can reproduce it from that exact Platform checkout with `python3 -B tooling/installer/generate_dynamic.py computer --check /absolute/path/to/install.sh`. The existing source verification hook checks the independently fixed script SHA-256. No runtime Platform fetch or extra generated-fragment copy is needed.

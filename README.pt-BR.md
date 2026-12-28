@@ -75,7 +75,7 @@ Instale a CLI publicada sem clonar o repositório:
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
-O instalador fixa a versão v0.2.0, verifica o arquivo selecionado em relação ao manifesto da versão e instala em `~/.soulsteads/bin`. Consulte [verificação da versão e Homebrew](packaging/README.md#homebrew) para alternativas e uso offline.
+O instalador seleciona a versão estável mais recente, verifica o arquivo selecionado em relação ao manifesto da versão e instala em `~/.soulsteads/bin`. Consulte [verificação da versão e Homebrew](packaging/README.md#homebrew) para alternativas e uso offline.
 
 <a name="try-the-lifecycle-from-source"></a>
 
