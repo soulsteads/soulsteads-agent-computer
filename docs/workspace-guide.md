@@ -147,6 +147,13 @@ on a supported host. The reviewed viewer currently requires a compatible
 Podman workspace. Container browser diagnostics make no changes to host
 or runtime policy.
 
+Rootless Docker keeps `/tmp` read-only in these workspaces. This source
+build directs Chromium's temporary files, including its socket directory,
+to the container's private `/dev/shm`. The published v0.2.0 CLI lacks this
+change. Stopping the workspace clears these temporary files and preserves
+the named profile on the volume. A namespace sandbox failure still prevents
+browser use on the affected host and runtime.
+
 If `browser_open` reports a closed pipe, repeat the readiness check
 for the same workspace and engine. A zygote failure means Chromium's process
 launcher failed during startup. Check the image's Chromium

@@ -28,6 +28,9 @@ impl Target {
                 command
                     .arg("exec")
                     .args(_interactive.then_some("-i"))
+                    // Docker keeps /tmp read-only. Chromium needs a writable
+                    // socket directory that disappears with the container.
+                    .args((w.runtime == crate::Runtime::Docker).then_some("--env=TMPDIR=/dev/shm"))
                     .args([
                         "--user=1000:1000",
                         "--env=HOME=/workspace",

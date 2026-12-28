@@ -63,8 +63,21 @@ elif args[:1] == ["start"]:
 elif args[:1] == ["stop"]:
     state["running"] = False
 elif args[:1] == ["exec"]:
-    assert args[-2:] == ["/bin/echo", "ok"]
-    print("ok")
+    if args[-2:] == ["/bin/echo", "ok"]:
+        assert "--env=TMPDIR=/dev/shm" not in args
+        print("ok")
+    else:
+        assert "--env=TMPDIR=/dev/shm" in args[:args.index("soulsteads-ac-demo")]
+        assert "--user=1000:1000" in args and "--env=HOME=/workspace" in args
+        assert not any("--no-sandbox" in arg for arg in args)
+        if args[-1] == "--version":
+            print("Chromium fixture")
+        elif args[-2] == "-c":
+            assert "--dump-dom about:blank" in args[-1]
+            print("<html></html>")
+        else:
+            assert args[-1] == "file:///workspace/report.html"
+            print("<html>report</html>")
 else:
     raise AssertionError(args)
 state_file.write_text(json.dumps(state))
@@ -89,7 +102,10 @@ state_file.write_text(json.dumps(state))
     assert not any(json.loads(line)[0] == "run" for line in (root / "calls").read_text().splitlines())
     for args in [
         ("init", "demo", image), ("init", "demo", image), ("start", "demo"),
-        ("exec", "demo", "--", "/bin/echo", "ok"), ("stop", "demo"), ("status", "demo"),
+        ("exec", "demo", "--", "/bin/echo", "ok"),
+        ("browser", "doctor", "demo"),
+        ("browser", "render", "demo", "reports", "report.html"),
+        ("stop", "demo"), ("status", "demo"),
     ]:
         result = call(*args)
         assert result.returncode == 0, result
