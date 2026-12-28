@@ -119,7 +119,7 @@ def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, ar
             assert not browser("type", text="local fixture input")["isError"]
             focused = json.loads(browser("inspect")["content"][0]["text"])
             assert focused["page"]["activeElement"] == "INPUT"
-            assert "value" not in focused["nodes"][0]
+            assert focused["nodes"] == view["nodes"]
             assert not browser("scroll", delta_y=400)["isError"]
             shot = browser("screenshot")["content"][0]
             assert shot["type"] == "image" and shot["mimeType"] == "image/png"

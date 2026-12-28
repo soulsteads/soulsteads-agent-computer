@@ -94,6 +94,13 @@ while True:
     elif method == "Accessibility.getFullAXTree":
         assert params == {"depth": 4}
         result = {"nodes": [{"ignored": False, "role": {"value": "textbox"}, "name": {"value": "Report form"}, "value": {"value": tab["entered"]}}]}
+        # Chromium repeats the control value in editable text node names.
+        if tab["entered"]:
+            for role in ("StaticText", "InlineTextBox"):
+                result["nodes"].append({
+                    "ignored": False, "role": {"value": role}, "name": {"value": tab["entered"]},
+                    "properties": [{"name": "editable", "value": {"value": "plaintext"}}],
+                })
     elif method == "Input.dispatchMouseEvent":
         if params["type"] == "mouseWheel":
             assert params["deltaY"] == 400

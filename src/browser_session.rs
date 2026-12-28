@@ -824,6 +824,16 @@ fn summarize(tree: &Value) -> Vec<Value> {
         .into_iter()
         .flatten()
         .filter(|n| n["ignored"].as_bool() != Some(true))
+        // Chromium also reports typed values as the accessible names of
+        // editable text runs. Keep the control label and ordinary page text.
+        .filter(|n| {
+            !matches!(
+                n["role"]["value"].as_str(),
+                Some("StaticText" | "InlineTextBox")
+            ) || !n["properties"]
+                .as_array()
+                .is_some_and(|properties| properties.iter().any(|p| p["name"] == "editable"))
+        })
         .take(90)
         .map(|n| {
             let bounded = |field: &str| {
