@@ -263,10 +263,7 @@ async fn settings_api(State(s): State<Viewer>, h: HeaderMap, body: Bytes) -> Res
                     .preview(&intent)
                     .await
                     .map_err(|error| error.to_string())?;
-                let mut plan = json!(&review.plan);
-                if let Some(plan) = plan.as_object_mut() {
-                    plan.remove("confirmation");
-                }
+                let plan = review.plan.browser_review();
                 let ticket = s
                     .settings_reviews
                     .issue((), (intent, review))

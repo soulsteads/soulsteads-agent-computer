@@ -12,10 +12,12 @@ mod local_decision;
 mod product_settings;
 #[cfg(unix)]
 #[rustfmt::skip]
+#[allow(dead_code)]
 #[path = "../vendor/soulsteads-platform/config_cli.rs"]
 mod config_cli;
 #[cfg(unix)]
 #[rustfmt::skip]
+#[allow(dead_code)]
 #[path = "../vendor/soulsteads-platform/config_postgres.rs"]
 mod config_postgres;
 #[cfg(target_os = "linux")]
@@ -25,12 +27,19 @@ mod config_postgres;
 mod config_reviews;
 #[cfg(unix)]
 #[rustfmt::skip]
+#[allow(dead_code)]
 #[path = "../vendor/soulsteads-platform/config_sqlite.rs"]
 mod config_sqlite;
 #[cfg(unix)]
 #[rustfmt::skip]
+#[allow(dead_code, unused_imports)]
 #[path = "../vendor/soulsteads-platform/config_store.rs"]
 mod config_store;
+#[cfg(unix)]
+#[rustfmt::skip]
+#[allow(dead_code)]
+#[path = "../vendor/soulsteads-platform/database.rs"]
+mod database;
 mod artifact;
 mod browser;
 mod browser_session;

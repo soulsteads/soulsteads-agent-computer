@@ -1,7 +1,7 @@
 //! Operator-approved storage for the two portable Computer preferences.
 use crate::{
     Result,
-    config_cli::{StorageArgs, review_text, status_text},
+    config_cli::{Decision, StorageArgs, status_text},
     config_store::{Error, Intent, Plan, Status, Store},
     product_settings::{
         Change, Constraint, Field, FieldValue, Product, Snapshot, validate_changes,
@@ -277,45 +277,42 @@ pub(super) fn cli(arguments: &[&str]) -> Result<()> {
     runtime.block_on(async {
         let intent = command
             .storage
-            .request()
+            .request_for(Product::Computer)
             .map_err(|error| error.to_string())?;
-        let (status, review) = match intent {
-            None => (
-                Some(source.status().await.map_err(|error| error.to_string())?),
-                None,
-            ),
+        let status = match intent {
+            None => source.status().await.map_err(|error| error.to_string())?,
             Some(intent) => {
-                let mut review = source
+                let review = source
                     .preview(&intent)
                     .await
                     .map_err(|error| error.to_string())?;
-                if let Some(receipt) = &command.storage.confirmation {
-                    let (status, _) = source
-                        .confirm(&intent, review, receipt)
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    (Some(status), None)
-                } else {
-                    review.plan.confirmation = review.receipt;
-                    (None, Some(review.plan))
+                let mut bound = review.plan.clone();
+                bound.confirmation.clone_from(&review.receipt);
+                match command
+                    .storage
+                    .decision(&bound, "Only viewer and Vela timings are shared.")
+                    .map_err(|error| error.to_string())?
+                {
+                    Decision::Report(output) => {
+                        println!("{output}");
+                        return Ok(());
+                    }
+                    Decision::Apply => {
+                        source
+                            .confirm(&intent, review, &bound.confirmation)
+                            .await
+                            .map_err(|error| error.to_string())?
+                            .0
+                    }
                 }
             }
         };
-        let result = if let Some(status) = status {
-            if command.storage.json {
-                serde_json::to_string(&status).expect("status serializes")
-            } else {
-                status_text(&status)
-            }
+        let output = if command.storage.json {
+            serde_json::to_string(&status).expect("status serializes")
         } else {
-            let review = review.expect("status or review");
-            if command.storage.json {
-                serde_json::to_string(&review).expect("review serializes")
-            } else {
-                review_text(&review)
-            }
+            status_text(&status)
         };
-        println!("{result}");
+        println!("{output}");
         Ok(())
     })
 }

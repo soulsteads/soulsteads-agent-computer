@@ -264,15 +264,17 @@ edit these two preferences in the same file.
 
 Use a host directory with mode `0700` and a preferences file with mode `0600`.
 The standalone storage commands work without an MCP session or a running
-workspace. Every operation that writes first produces a review. Repeat the
-same command with `--confirm` and the code from that review to apply it.
+workspace. In a terminal, choose `sqlite` or `postgres` and type `yes` after
+reviewing the changes. The `postgres` command prompts for the TLS connection
+when you run it without connection flags. For a review without a prompt, use
+`--preview` or `--json`. Repeat that command with `--confirm` and the review
+code when you are ready to apply it.
 
 ```bash
 preferences="$HOME/computer-target-demo/preferences.json"
 agent-computer settings storage "$preferences" status
 agent-computer settings storage "$preferences" sqlite
-agent-computer settings storage "$preferences" postgres --scope my-computer \
-  --profile /path/to/private-postgres.json
+agent-computer settings storage "$preferences" postgres
 agent-computer settings storage "$preferences" sync
 ```
 
