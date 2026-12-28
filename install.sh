@@ -12,7 +12,7 @@ Usage: bash install.sh                       # install the pinned public release
        bash install.sh --version vX.Y.Z --release-dir ABSOLUTE_PATH [--bin-dir ABSOLUTE_PATH]
        bash install.sh --version vX.Y.Z --github-cli [--bin-dir ABSOLUTE_PATH]
 
-Install a versioned agent-computer release into ~/.local/bin by default.
+Install a versioned agent-computer release into ~/.soulsteads/bin by default.
 Use --release-dir for already downloaded assets and SHA256SUMS, or
 --github-cli with an already authenticated GitHub CLI for a private release.
 This does not install Podman, change permissions, or start a service.
@@ -41,7 +41,7 @@ USAGE
     done
     [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
         die "supply an exact release tag with --version vX.Y.Z"
-    [ -n "$bindir" ] || bindir="${HOME:?HOME is not set}/.local/bin"
+    [ -n "$bindir" ] || bindir="${HOME:?HOME is not set}/.soulsteads/bin"
     [[ "$bindir" = /* ]] || die "--bin-dir must be an absolute path"
     if [ -n "$release_dir" ]; then
         [[ "$release_dir" = /* ]] || die "--release-dir must be an absolute path"

@@ -38,13 +38,14 @@ assert_refuses() {
         exit 1
     fi
     grep -F "$expected" "$root/err"
-    [ "$("$HOME/.local/bin/agent-computer" --version)" = "agent-computer 0.1.0" ]
+    [ "$("$HOME/.soulsteads/bin/agent-computer" --version)" = "agent-computer 0.1.0" ]
 }
 make_release 0.1.0
 bash -n ./install.sh
 bash -n packaging/render-formula.sh
 bash ./install.sh --version "$tag" --release-dir "$root/release"
-[ "$("$HOME/.local/bin/agent-computer" --version)" = "agent-computer 0.1.0" ]
+[ "$("$HOME/.soulsteads/bin/agent-computer" --version)" = "agent-computer 0.1.0" ]
+[ ! -e "$HOME/.local/bin" ]
 bash ./install.sh --version "$tag" --release-dir "$root/release"
 bash packaging/render-formula.sh "$tag" "$root/release/SHA256SUMS" > "$root/agent-computer.rb"
 while IFS=' ' read -r sha name; do
@@ -113,6 +114,13 @@ bash packaging/package-release.sh "$tag" "$root/payload/agent-computer" "$root/p
 asset="agent-computer-$tag-$target.tar.gz"
 cp -- "$root/pinned/$asset.sha256" "$root/pinned/SHA256SUMS"
 mkdir "$root/mockbin" "$root/piped-home"
+mkdir -p "$root/piped-home/.local/bin"
+cat > "$root/legacy-sentinel" <<'BIN'
+#!/bin/sh
+printf '%s\n' 'legacy-path-sentinel'
+BIN
+cp -- "$root/legacy-sentinel" "$root/piped-home/.local/bin/agent-computer"
+chmod 0755 "$root/piped-home/.local/bin/agent-computer"
 cat > "$root/mockbin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -129,8 +137,15 @@ done
 exit 2
 CURL
 chmod 0755 "$root/mockbin/curl"
-cat ./install.sh | HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash
-[ "$("$root/piped-home/.local/bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
+cat ./install.sh | HOME="$root/piped-home" PATH="$root/mockbin:$root/piped-home/.local/bin:$PATH" PINNED_FIXTURE="$root/pinned" bash
+[ "$("$root/piped-home/.soulsteads/bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
+cmp -- "$root/legacy-sentinel" "$root/piped-home/.local/bin/agent-computer"
+[ "$(PATH="$root/piped-home/.local/bin:$PATH" agent-computer --version)" = "legacy-path-sentinel" ]
+mkdir "$root/override-home"
+HOME="$root/override-home" bash ./install.sh --version "$tag" --release-dir "$root/pinned" --bin-dir "$root/override-bin"
+[ "$("$root/override-bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
+[ ! -e "$root/override-home/.soulsteads/bin" ]
+[ ! -e "$root/override-home/.local/bin" ]
 
 # The old published v0.2.0 member list remains valid, but the same omission
 # is never accepted for a later version. New archives retain NOTICE exactly.

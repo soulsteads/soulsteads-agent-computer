@@ -73,7 +73,7 @@ Instal CLI yang telah diterbitkan tanpa melakukan clone pada repositori:
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
 ```
 
-Penginstal mengunci v0.2.0, memeriksa arsip yang dipilih terhadap manifes rilis, dan menginstal ke `~/.local/bin`. Lihat [verifikasi rilis dan Homebrew](packaging/README.md#homebrew) untuk alternatif serta penggunaan offline.
+Penginstal mengunci v0.2.0, memeriksa arsip yang dipilih terhadap manifes rilis, dan menginstal ke `~/.soulsteads/bin`. Lihat [verifikasi rilis dan Homebrew](packaging/README.md#homebrew) untuk alternatif serta penggunaan offline.
 
 <a name="try-the-lifecycle-from-source"></a>
 

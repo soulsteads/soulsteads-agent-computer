@@ -73,7 +73,7 @@ Agent Computer предоставляет совместимым агентам 
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
 ```
 
-Установщик закрепляет v0.2.0, проверяет выбранный архив по манифесту релиза и устанавливает в `~/.local/bin`. Альтернативные варианты и автономное использование описаны в разделе [Проверка релиза и Homebrew](packaging/README.md#homebrew).
+Установщик закрепляет v0.2.0, проверяет выбранный архив по манифесту релиза и устанавливает в `~/.soulsteads/bin`. Альтернативные варианты и автономное использование описаны в разделе [Проверка релиза и Homebrew](packaging/README.md#homebrew).
 
 <a name="try-the-lifecycle-from-source"></a>
 
