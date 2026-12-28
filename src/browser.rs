@@ -10,6 +10,18 @@ pub(super) enum Target {
 }
 
 impl Target {
+    pub(super) fn unconfirmed_exit(&self) -> &'static str {
+        match self {
+            Self::Container(_) => {
+                "The last browser exit was not confirmed. Ask the operator to stop and restart the workspace before reconnecting."
+            }
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            Self::MicrovmGuest => {
+                "The last browser exit was not confirmed. Ask the operator to check the guest serial console. Confirm Chromium has stopped before starting a fresh browser service and reconnecting."
+            }
+        }
+    }
+
     pub(super) fn status(&self) -> Result<serde_json::Value> {
         match self {
             Self::Container(w) => Ok(serde_json::json!({"workspace":w.id,"running":w.running()?})),

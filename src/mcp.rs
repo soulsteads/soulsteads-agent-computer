@@ -390,12 +390,12 @@ async fn interactive(
             .and_then(Value::as_u64)
             .ok_or("expected a nonnegative integer")
     };
+    if state.exit_unconfirmed {
+        return Err(workspace.unconfirmed_exit().into());
+    }
     if name == "browser_open" {
         if state.live.is_some() {
             return Err("a browser is already open; navigate or close it first".into());
-        }
-        if state.exit_unconfirmed {
-            return Err("the last browser exit was not confirmed; ask the operator to stop and restart the workspace before reconnecting".into());
         }
         let profile = string("profile")?;
         let file = string("file")?;
@@ -574,7 +574,10 @@ impl ServerHandler for AgentComputer {
                     "a browser operation is already in progress".into(),
                 )));
             };
-            if state.manual_epoch.is_some() || state.live.is_some() || state.exit_unconfirmed {
+            if state.exit_unconfirmed {
+                return Ok(tool_result(Err(self.target.unconfirmed_exit().into())));
+            }
+            if state.manual_epoch.is_some() || state.live.is_some() {
                 return Ok(tool_result(Err(
                     "close the interactive browser before a one-shot render".into(),
                 )));
@@ -716,6 +719,23 @@ mod tests {
     use serde_json::Map;
 
     #[test]
+    fn interrupted_commands_keep_the_inspection_signal() {
+        for code in [0, 1, 124, 125, 137, 143] {
+            let body = guest_json(GuestResult {
+                code,
+                out: Vec::new(),
+                err: Vec::new(),
+                truncated: false,
+            });
+            assert_eq!(body["exit_code"], code);
+            assert_eq!(
+                body["inspect_before_retry"],
+                matches!(code, 124 | 125 | 137 | 143)
+            );
+        }
+    }
+
+    #[test]
     fn only_operator_opt_in_exposes_execution() {
         assert_eq!(tools(false, false, false, false).len(), 1);
         assert_eq!(tools(true, false, false, false)[1].name, "guest_run");
@@ -764,8 +784,10 @@ mod tests {
     #[tokio::test]
     async fn guest_browser_uses_the_container_browser_tools_without_execution_grants() {
         let (server_pipe, client_pipe) = tokio::io::duplex(32768);
+        let guest = AgentComputer::guest_browser();
+        let state = guest.browser.clone();
         let server = tokio::spawn(async move {
-            AgentComputer::guest_browser()
+            guest
                 .serve(server_pipe)
                 .await
                 .unwrap()
@@ -796,6 +818,23 @@ mod tests {
                 .unwrap();
             assert_eq!(result.is_error, Some(true));
         }
+        // Failed startup or close can leave no handle to close on this connection.
+        state.lock().await.exit_unconfirmed = true;
+        for name in ["browser_open", "browser_render", "browser_close"] {
+            let mut args = Map::new();
+            if name != "browser_close" {
+                args.insert("profile".into(), json!("test"));
+                args.insert("file".into(), json!("report.html"));
+            }
+            let result = client
+                .call_tool(CallToolRequestParams::new(name).with_arguments(args))
+                .await
+                .unwrap();
+            assert_eq!(result.is_error, Some(true));
+            let message = &result.content[0].as_text().unwrap().text;
+            assert!(message.contains("guest serial console"), "{message}");
+        }
+        assert!(state.lock().await.exit_unconfirmed);
         client.cancel().await.unwrap();
         server.await.unwrap();
     }

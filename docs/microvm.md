@@ -110,3 +110,52 @@ unclean VM stop leaves `browser.sock`, remove it only after confirming that
 QEMU is no longer using the bundle. The launcher never removes an existing
 socket itself. The serial console, QEMU monitor, and host filesystem are not
 available through this MCP link.
+
+## Recover from a stalled boot or browser call
+
+Keep the foreground serial console open. The launcher hands it to QEMU.
+There is no background supervisor, boot deadline or automatic restart.
+A socket can appear before Linux finishes booting. Wait for a responsive
+guest console before starting the browser service.
+
+### If boot stops progressing
+
+1. Preserve the last console messages and elapsed time. Check the host's
+   available memory and disk space. Wait for signs of progress. A client
+   timeout alone does not establish that QEMU stopped.
+2. If the guest responds, use its normal shutdown procedure. If it remains
+   unresponsive, have the operator identify the QEMU process for this exact
+   bundle. Treat forced termination as a last resort with a risk of data loss.
+3. Before touching the disk or removing a stale socket, confirm QEMU has
+   exited and no process or mount uses the bundle. After an unclean stop,
+   preserve the original offline. Make an independent private copy of the
+   kernel, initrd if present, and raw disk in a new physical directory.
+   Keep the [bundle permissions](#prepare-the-host-and-guest) and verify
+   the copied bytes. Leave the old socket behind.
+4. Have the operator check the detached ext4 copy and repair only that
+   copy if necessary. A read-only check can report a pending journal.
+   If integrity is uncertain, restore a known-good backup. Run
+   `agent-computer microvm check` with the recovered bundle path, then
+   [boot it](#check-boot-and-return) and verify expected files and profile
+   data before resuming work. The CLI checks file properties only.
+
+### If the browser stops responding
+
+A successful `computer_status` on this connection means the guest service
+answered. `browser_status` asks Chromium for its version. Neither result
+confirms that a page rendered.
+
+- Stop issuing calls after a timeout, an unknown outcome or
+  `inspect_before_retry: true`. Record the last tool and any exit code.
+  A status call does not request a render. A render or interactive action
+  may already have changed browser state. Never replay it automatically.
+- Check the guest serial console for progress and browser diagnostics.
+  If the guest itself has stalled, follow the boot recovery steps above.
+  If the browser responds, inspect the page before deciding whether any
+  action is still needed.
+- If the connection was lost or Chromium's exit is unconfirmed, disconnect
+  the client. In the guest, confirm the old browser service and its Chromium
+  processes have stopped before reusing the profile. If necessary, shut
+  down the guest cleanly. [Reconnect in the order for your version](#use-the-browser-from-an-mcp-client).
+  Check the version and render a known local test page with a separate
+  profile before returning to the original work. A new session has new tabs.

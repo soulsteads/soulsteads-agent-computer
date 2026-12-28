@@ -126,7 +126,11 @@ fn startup_error(target: &Target, error: String) -> String {
     let w = match target {
         Target::Container(w) => w,
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        Target::MicrovmGuest => return error,
+        Target::MicrovmGuest => {
+            return format!(
+                "{error}. Ask the operator to check Chromium startup on the guest serial console."
+            );
+        }
     };
     let engine = match w.runtime {
         crate::Runtime::Podman => "",
@@ -806,7 +810,7 @@ impl Browser {
         drop(self.input);
         match timeout(Duration::from_secs(3), self.child.wait()).await {
             Ok(Ok(status)) if status.success() => Ok(()),
-            _ => Err("Chromium exit was not confirmed; the operator should inspect or stop the workspace before reopening".into()),
+            _ => Err(self.target.unconfirmed_exit().into()),
         }
     }
 }
@@ -878,10 +882,12 @@ mod tests {
                     .contains("agent-computer --runtime docker browser doctor review")
             );
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-            assert_eq!(
-                startup_error(&Target::MicrovmGuest, message.into()),
-                message
-            );
+            {
+                let diagnostic = startup_error(&Target::MicrovmGuest, message.into());
+                assert!(diagnostic.starts_with(message));
+                assert!(diagnostic.contains("guest serial console"));
+                assert!(!diagnostic.contains("browser doctor"));
+            }
         }
     }
 

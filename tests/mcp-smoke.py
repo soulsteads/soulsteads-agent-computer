@@ -99,6 +99,10 @@ def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, ar
                 assert "agent-computer browser doctor example" in message and "oversized" not in message, message
             retry = request("tools/call", {"name": "browser_open", "arguments": args})
             assert retry["isError"] and "exit was not confirmed" in retry["content"][0]["text"], retry
+            for name, arguments in [("browser_render", args), ("browser_close", {})]:
+                blocked = request("tools/call", {"name": name, "arguments": arguments})
+                assert blocked["isError"], blocked
+                assert "exit was not confirmed" in blocked["content"][0]["text"], blocked
         elif allow_browser:
             probe = request("tools/call", {"name": "browser_status"})
             assert not probe["isError"], probe
