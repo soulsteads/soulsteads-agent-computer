@@ -13,7 +13,7 @@ Cette traduction facilite la lecture ; le README anglais fait foi. La documentat
 
 **Donnez aux agents leur propre espace de travail, pas le vôtre.**
 
-Agent Computer fournit aux agents compatibles un espace de travail Linux persistant pour les fichiers d’entrée, brouillons et résultats. Arrêtez-le aujourd’hui et reprenez le rapport demain sans avoir besoin de la conversation d’origine. L’aperçu local du navigateur Podman vous permet d’inspecter une page puis de rendre la main à l’agent, avec des autorisations distinctes pour les commandes, les opérations du navigateur et les fichiers sauvegardés.
+Agent Computer fournit aux agents compatibles un espace de travail Linux persistant pour les fichiers d’entrée, brouillons et résultats. Arrêtez-le aujourd’hui et reprenez le rapport demain sans avoir besoin de la conversation d’origine. Vous accordez des autorisations distinctes pour les commandes, les opérations du navigateur et les fichiers enregistrés.
 
 **Version préliminaire initiale pour développeurs Linux.** L’accès complet au bureau est encore en développement.
 
@@ -22,7 +22,9 @@ Agent Computer fournit aux agents compatibles un espace de travail Linux persist
 <a id="see-the-browser-handoff"></a>
 ## Voir le transfert de contrôle du navigateur
 
-Observez le navigateur de l’agent, prenez le contrôle pour vérifier un rapport ou ajouter une note, puis rendez le même onglet. Découvrez [comment essayer la visionneuse du navigateur](#watch-or-take-over-from-your-browser).
+**La visionneuse est une fonctionnalité expérimentale de Podman.** [Vérifiez d’abord que Chromium fonctionne dans votre espace de travail avec son bac à sable activé](docs/workspace-guide.md#work-with-a-browser-inside-the-computer). Lors de nos essais avec les réglages par défaut de Podman et Docker en mode rootless, Chromium n’a pas démarré. Nous n’avons pas encore pu valider le passage de relais en direct dans un conteneur.
+
+Sur les hôtes Linux compatibles, l’[aperçu du navigateur hors ligne avec KVM](docs/microvm.md#use-the-browser-from-an-mcp-client) propose des outils de navigation via MCP. La visionneuse nécessite Podman.
 
 ![Visionneuse du navigateur Agent Computer sur ordinateur en contrôle manuel, avec un exemple de rapport de retours et le bouton Return to agent](docs/screenshots/browser-handoff-desktop.png)
 
@@ -39,7 +41,7 @@ Donnez un CSV à un agent et demandez-lui d’enregistrer un bref rapport à cô
 <a id="check-the-same-page-your-agent-sees"></a>
 ### Vérifier la page que voit votre agent
 
-Demandez à l’agent d’ouvrir un rapport HTML enregistré et d’en vérifier la mise en page. Dans l’aperçu local du navigateur Podman, vous pouvez observer la page active, prendre le contrôle pour cliquer vous-même, puis rendre le même onglet afin que l’agent puisse poursuivre. L’aperçu ouvre les pages locales de l’espace de travail et reflète la page active.
+Si Chromium fonctionne avec son bac à sable activé, demandez à l’agent d’ouvrir un rapport HTML enregistré et de vérifier sa mise en page. La [visionneuse Podman en version préliminaire](#see-the-browser-handoff) est conçue pour vous permettre de consulter la page locale, de prendre la main et de rendre le même onglet à l’agent.
 
 <a id="hand-off-a-result-without-handing-over-the-whole-computer"></a>
 ### Transmettre un résultat sans céder tout l’ordinateur
@@ -89,7 +91,7 @@ Après avoir installé la CLI publiée, [configurez un espace de travail nommé]
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Configurer Docker](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[Connecter un client MCP](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Utiliser le navigateur hors ligne ou essayer la visionneuse](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Vérifier le navigateur hors ligne et préparer la visionneuse](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[Récupérer une tâche après une déconnexion](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [Importer des fichiers et récupérer les résultats](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [Feuille de route](ROADMAP.md) · [Empaquetage](packaging/README.md)
 

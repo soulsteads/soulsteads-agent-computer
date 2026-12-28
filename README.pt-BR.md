@@ -13,7 +13,7 @@ Esta tradução facilita a leitura; o README em inglês é a versão canônica. 
 
 **Dê aos agentes um espaço de trabalho próprio, não o seu.**
 
-Agent Computer oferece a agentes compatíveis um espaço de trabalho Linux persistente para arquivos de entrada, rascunhos e resultados. Pare o espaço hoje e retome o relatório amanhã sem precisar da conversa original. A prévia local do navegador do Podman permite inspecionar uma página e devolver o controle ao agente, com permissões separadas para comandos, operações do navegador e arquivos salvos.
+Agent Computer oferece a agentes compatíveis um espaço de trabalho Linux persistente para arquivos de entrada, rascunhos e resultados. Pare o espaço hoje e retome o relatório amanhã sem precisar da conversa original. Você concede permissões separadas para comandos, operações do navegador e arquivos salvos.
 
 **Prévia inicial para desenvolvedores Linux.** O acesso completo ao desktop ainda está em desenvolvimento.
 
@@ -22,7 +22,9 @@ Agent Computer oferece a agentes compatíveis um espaço de trabalho Linux persi
 <a id="see-the-browser-handoff"></a>
 ## Veja a transferência de controle do navegador
 
-Observe o navegador do agente, assuma o controle para conferir um relatório ou adicionar uma nota e devolva a mesma aba. Consulte [como testar o visualizador do navegador](#watch-or-take-over-from-your-browser).
+**O visualizador é um recurso experimental do Podman.** [Primeiro, verifique se o Chromium funciona no espaço de trabalho com a sandbox ativada](docs/workspace-guide.md#work-with-a-browser-inside-the-computer). O Chromium não iniciou em nossos testes com as configurações padrão do Podman e do Docker no modo rootless. Ainda não verificamos a transferência de controle ao vivo em um contêiner.
+
+Em hosts Linux compatíveis, a [prévia do navegador offline com KVM](docs/microvm.md#use-the-browser-from-an-mcp-client) oferece ferramentas de navegação via MCP. O visualizador requer o Podman.
 
 ![Visualizador de navegador do Agent Computer no desktop sob controle manual, mostrando um exemplo de relatório de devoluções e o botão Return to agent](docs/screenshots/browser-handoff-desktop.png)
 
@@ -39,7 +41,7 @@ Entregue um CSV ao agente e peça para ele salvar um relatório curto ao lado do
 <a id="check-the-same-page-your-agent-sees"></a>
 ### Confira a mesma página que seu agente vê
 
-Peça ao agente para abrir um relatório HTML salvo e conferir o layout. Na prévia local do navegador do Podman, você pode observar a página ativa, assumir o controle para navegar pessoalmente e devolver a mesma aba para que o agente continue. A prévia abre páginas locais do espaço de trabalho e espelha a página ativa.
+Se o Chromium funcionar com a sandbox ativada, peça ao agente para abrir um relatório HTML salvo e conferir o layout. A [prévia do Podman](#see-the-browser-handoff) foi projetada para que você examine a página local, assuma o controle e devolva a mesma aba ao agente.
 
 <a id="hand-off-a-result-without-handing-over-the-whole-computer"></a>
 ### Entregue um resultado sem entregar o computador inteiro
@@ -89,7 +91,7 @@ Depois de instalar a CLI publicada, [configure um espaço de trabalho com nome](
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Configuração do Docker](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[Conecte um cliente MCP](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Use o navegador offline ou teste o visualizador](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Verificar o navegador offline e preparar o visualizador](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[Recupere uma tarefa após desconexão](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [Envie arquivos e recupere resultados](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [Roadmap](ROADMAP.md) · [Empacotamento](packaging/README.md)
 

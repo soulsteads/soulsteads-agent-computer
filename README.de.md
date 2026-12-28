@@ -13,7 +13,7 @@ Diese Übersetzung dient als Lesehilfe; die englische README ist maßgeblich. Do
 
 **Gib Agenten ihren eigenen Arbeitsbereich, nicht deinen.**
 
-Agent Computer stellt kompatiblen Agenten einen dauerhaften Linux-Arbeitsbereich für Eingabedaten, Entwürfe und fertige Dateien zur Verfügung. Stoppe ihn heute und arbeite morgen am Bericht weiter, ohne den ursprünglichen Chat zu benötigen. In der lokalen Podman-Browser-Vorschau kannst du eine Seite prüfen und die Kontrolle zurückgeben; für Befehle, Browseroperationen und gespeicherte Dateien gelten separate Berechtigungen.
+Agent Computer stellt kompatiblen Agenten einen dauerhaften Linux-Arbeitsbereich für Eingabedaten, Entwürfe und fertige Dateien zur Verfügung. Stoppe ihn heute und arbeite morgen am Bericht weiter, ohne den ursprünglichen Chat zu benötigen. Für Befehle, Browseraktionen und gespeicherte Dateien vergibst du getrennte Berechtigungen.
 
 **Frühe Entwicklervorschau für Linux.** Der vollständige Desktop-Zugriff ist noch in Entwicklung.
 
@@ -22,7 +22,9 @@ Agent Computer stellt kompatiblen Agenten einen dauerhaften Linux-Arbeitsbereich
 <a id="see-the-browser-handoff"></a>
 ## Browser-Übergabe ansehen
 
-Beobachte den Browser des Agenten, übernimm die Kontrolle, um einen Bericht zu prüfen oder eine Notiz hinzuzufügen, und gib denselben Tab zurück. Siehe [Browser-Viewer ausprobieren](#watch-or-take-over-from-your-browser).
+**Der Viewer ist eine experimentelle Podman-Funktion.** [Prüfe zuerst, ob Chromium mit aktiver Sandbox im Arbeitsbereich läuft](docs/workspace-guide.md#work-with-a-browser-inside-the-computer). In unseren Tests mit den Standardeinstellungen von Podman und Docker im Rootless-Modus startete Chromium nicht. Eine Live-Übergabe im Container konnten wir bisher nicht bestätigen.
+
+Auf unterstützten Linux-Hosts bietet die [Offline-Browservorschau mit KVM](docs/microvm.md#use-the-browser-from-an-mcp-client) Browserwerkzeuge über MCP. Der Viewer benötigt Podman.
 
 ![Desktop-Browser-Viewer von Agent Computer unter manueller Kontrolle, mit einem Beispiel für einen Retourenbericht und der Schaltfläche Return to agent](docs/screenshots/browser-handoff-desktop.png)
 
@@ -39,7 +41,7 @@ Gib einem Agenten eine CSV-Datei und bitte ihn, daneben einen kurzen Bericht zu 
 <a id="check-the-same-page-your-agent-sees"></a>
 ### Dieselbe Seite wie dein Agent prüfen
 
-Bitte den Agenten, einen gespeicherten HTML-Bericht zu öffnen und das Layout zu prüfen. In der lokalen Podman-Browser-Vorschau kannst du die aktive Seite beobachten, selbst die Kontrolle zum Durchklicken übernehmen und denselben Tab zurückgeben, damit der Agent weiterarbeiten kann. Die Vorschau öffnet lokale Seiten des Arbeitsbereichs und spiegelt die aktive Seite.
+Wenn Chromium mit aktiver Sandbox läuft, kannst du den Agenten bitten, einen gespeicherten HTML-Bericht zu öffnen und das Layout zu prüfen. Die [Podman-Vorschau](#see-the-browser-handoff) ist dafür gedacht, dass du die lokale Seite prüfst, die Steuerung übernimmst und denselben Tab zurückgibst.
 
 <a id="hand-off-a-result-without-handing-over-the-whole-computer"></a>
 ### Ein Ergebnis übergeben, ohne den ganzen Rechner freizugeben
@@ -89,7 +91,7 @@ Der Installer verwendet fest v0.2.0, prüft das ausgewählte Archiv anhand des R
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Docker einrichten](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[Einen MCP-Client verbinden](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Offline-Browser verwenden oder den Viewer ausprobieren](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Offline-Browser prüfen und Viewer vorbereiten](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[Einen Job nach Verbindungsabbruch wiederaufnehmen](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [Dateien einbringen und Ergebnisse abrufen](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [Roadmap](ROADMAP.md) · [Paketierung](packaging/README.md)
 

@@ -13,7 +13,7 @@ Terjemahan ini membantu pembacaan; README berbahasa Inggris adalah versi acuan. 
 
 **Berikan agen ruang kerjanya sendiri, bukan milik Anda.**
 
-Agent Computer menyediakan ruang kerja Linux persisten bagi agen yang kompatibel untuk berkas masukan, draf, dan hasil akhir. Hentikan hari ini lalu lanjutkan laporan besok tanpa memerlukan percakapan asli. Pratinjau browser Podman lokal memungkinkan Anda memeriksa halaman dan mengembalikan kendali kepada agen, dengan izin terpisah untuk perintah, operasi browser, dan berkas tersimpan.
+Agent Computer menyediakan ruang kerja Linux persisten bagi agen yang kompatibel untuk berkas masukan, draf, dan hasil akhir. Hentikan hari ini lalu lanjutkan laporan besok tanpa memerlukan percakapan asli. Anda memberikan izin terpisah untuk perintah, operasi browser, dan berkas tersimpan.
 
 **Pratinjau pengembang Linux tahap awal.** Akses desktop penuh masih dalam pengembangan.
 
@@ -22,7 +22,9 @@ Agent Computer menyediakan ruang kerja Linux persisten bagi agen yang kompatibel
 <a id="see-the-browser-handoff"></a>
 ## Lihat alih kendali browser
 
-Amati browser agen, ambil alih kontrol untuk memeriksa laporan atau menambahkan catatan, lalu kembalikan tab yang sama. Lihat [cara mencoba penampil browser](#watch-or-take-over-from-your-browser).
+**Penampil ini adalah fitur eksperimental Podman.** [Pastikan Chromium dapat berjalan di ruang kerja Anda dengan sandbox aktif](docs/workspace-guide.md#work-with-a-browser-inside-the-computer). Chromium gagal dimulai dalam pengujian kami dengan konfigurasi bawaan Podman dan Docker dalam mode rootless. Kami belum berhasil memverifikasi alih kendali langsung di dalam kontainer.
+
+Pada host Linux yang didukung, [pratinjau browser offline dengan KVM](docs/microvm.md#use-the-browser-from-an-mcp-client) menyediakan alat browser melalui MCP. Penampil memerlukan Podman.
 
 ![Penampil browser desktop Agent Computer dalam kontrol manual, menampilkan contoh laporan pengembalian barang dan tombol Return to agent](docs/screenshots/browser-handoff-desktop.png)
 
@@ -39,7 +41,7 @@ Berikan file CSV kepada agen dan minta agar laporan singkat disimpan di sampingn
 <a id="check-the-same-page-your-agent-sees"></a>
 ### Periksa halaman yang sama dengan yang dilihat agen
 
-Minta agen membuka laporan HTML yang tersimpan dan memeriksa tata letaknya. Dalam pratinjau browser Podman lokal, Anda dapat mengamati halaman aktif, mengambil alih kontrol untuk mengeklik sendiri, lalu mengembalikan tab yang sama agar agen dapat melanjutkan. Pratinjau membuka halaman ruang kerja lokal dan menampilkan cerminan halaman aktif.
+Jika Chromium berjalan dengan sandbox aktif, minta agen membuka laporan HTML yang tersimpan dan memeriksa tata letaknya. [Pratinjau Podman](#see-the-browser-handoff) dirancang agar Anda dapat memeriksa halaman lokal, mengambil alih kendali, dan mengembalikan tab yang sama kepada agen.
 
 <a id="hand-off-a-result-without-handing-over-the-whole-computer"></a>
 ### Serahkan hasil tanpa menyerahkan seluruh komputer
@@ -89,7 +91,7 @@ Setelah menginstal CLI yang diterbitkan, [siapkan ruang kerja bernama](docs/work
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Pengaturan Docker](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[Hubungkan klien MCP](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Gunakan browser offline atau coba penampil](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Periksa browser offline dan siapkan penampil](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[Pulihkan pekerjaan setelah koneksi terputus](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [Masukkan file dan ambil hasil](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [Peta jalan](ROADMAP.md) · [Pengemasan](packaging/README.md)
 

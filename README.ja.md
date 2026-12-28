@@ -13,7 +13,7 @@
 
 **エージェントには、自分専用のワークスペースを。あなたの環境を渡す必要はありません。**
 
-Agent Computer は対応エージェントに、入力ファイル、下書き、完成ファイルを保存できる永続的な Linux ワークスペースを提供します。今日停止しても、元のチャットなしで翌日にレポート作成を再開できます。ローカル Podman ブラウザープレビューでは、ページを確認して操作権をエージェントに戻せます。コマンド、ブラウザー操作、保存ファイルには個別の権限が必要です。
+Agent Computer は対応エージェントに、入力ファイル、下書き、完成ファイルを保存できる永続的な Linux ワークスペースを提供します。今日停止しても、元のチャットなしで翌日にレポート作成を再開できます。コマンド、ブラウザー操作、保存ファイルへのアクセスには、個別に権限を付与します。
 
 **Linux 向け初期開発者プレビュー。** 完全なデスクトップアクセスはまだ開発中です。
 
@@ -22,7 +22,9 @@ Agent Computer は対応エージェントに、入力ファイル、下書き�
 <a id="see-the-browser-handoff"></a>
 ## ブラウザー操作の引き継ぎを見る
 
-エージェントのブラウザーを観察し、操作を引き継いでレポートを確認したりメモを追加したりして、同じタブをエージェントに返します。[ブラウザービューアーの試し方](#watch-or-take-over-from-your-browser)を参照してください。
+**ビューアーは Podman 向けの実験的な機能です。** まず、[ワークスペースでサンドボックスを有効にしたまま Chromium が動作するか確認してください](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)。Podman と Docker のルートレスモードを標準設定でテストしたところ、Chromium は起動しませんでした。コンテナー内のブラウザーで操作を引き継げるかどうかは、まだ確認できていません。
+
+対応する Linux ホストでは、[KVM のオフラインブラウザープレビュー](docs/microvm.md#use-the-browser-from-an-mcp-client)で MCP 経由のブラウザーツールを利用できます。ビューアーには Podman が必要です。
 
 ![手動操作モードの Agent Computer デスクトップブラウザービューアー。返品レポートのサンプルと Return to agent ボタンを表示。](docs/screenshots/browser-handoff-desktop.png)
 
@@ -39,7 +41,7 @@ Agent Computer は対応エージェントに、入力ファイル、下書き�
 <a id="check-the-same-page-your-agent-sees"></a>
 ### エージェントと同じページを確認
 
-エージェントに保存済みの HTML レポートを開いてレイアウトを確認させます。ローカルの Podman ブラウザープレビューでは、アクティブなページを観察し、操作を引き継いで自分でクリックしながら確認し、同じタブを返してエージェントに続きを任せることができます。プレビューはローカルワークスペースのページを開き、アクティブなページをそのまま表示します。
+サンドボックスを有効にした状態で Chromium が動作する場合は、保存済みの HTML レポートを開いてレイアウトを確認するようエージェントに依頼します。[Podman 向けプレビュー](#see-the-browser-handoff)は、ローカルページを確認し、操作を引き継いだあと、同じタブをエージェントに返すための機能です。
 
 <a id="hand-off-a-result-without-handing-over-the-whole-computer"></a>
 ### コンピューター全体ではなく、成果物だけを渡す
@@ -89,7 +91,7 @@ Agent Computer は既存のエージェントと併用できます。コマン�
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Docker の設定](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[MCP クライアントを接続](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[オフラインブラウザーを使う、またはビューアーを試す](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[オフラインブラウザーの動作確認とビューアーの準備](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[切断後にジョブを復旧](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [ファイルを持ち込み成果物を取得](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [ロードマップ](ROADMAP.md) · [パッケージング](packaging/README.md)
 

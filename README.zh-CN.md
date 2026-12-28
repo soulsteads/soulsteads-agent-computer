@@ -13,7 +13,7 @@
 
 **让智能体拥有自己的工作空间，而不是占用你的环境。**
 
-Agent Computer 为兼容的智能体提供持久的 Linux 工作空间，用于存放输入文件、草稿与最终成果。今天停止工作空间，明天无需原始聊天即可继续处理报告。本地 Podman 浏览器预览支持查看页面并将控制权交还智能体；命令、浏览器操作和已保存文件分别受独立权限控制。
+Agent Computer 为兼容的智能体提供持久的 Linux 工作空间，用于存放输入文件、草稿与最终成果。今天停止工作空间，明天无需原始聊天即可继续处理报告。你可以分别授予执行命令、操作浏览器和访问已保存文件的权限。
 
 **Linux 早期开发者预览。** 完整桌面访问仍在开发中。
 
@@ -22,7 +22,9 @@ Agent Computer 为兼容的智能体提供持久的 Linux 工作空间，用于�
 <a id="see-the-browser-handoff"></a>
 ## 查看浏览器交接过程
 
-观察智能体的浏览器，取得控制权查看报告或添加备注，再将同一个标签页交还给它。参见[如何试用浏览器查看器](#watch-or-take-over-from-your-browser)。
+**查看器是 Podman 的实验性功能。** 请先[确认 Chromium 能否在工作空间中启用沙箱的情况下正常运行](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)。在我们的测试中，使用默认配置的无根模式 Podman 和 Docker 都无法启动 Chromium。我们尚未验证容器内浏览器的实时控制权交接。
+
+在受支持的 Linux 主机上，[KVM 离线浏览器预览版](docs/microvm.md#use-the-browser-from-an-mcp-client)可通过 MCP 提供浏览器工具。查看器需要 Podman。
 
 ![Agent Computer 桌面浏览器查看器处于手动控制模式，显示示例退货报告和 Return to agent 按钮。](docs/screenshots/browser-handoff-desktop.png)
 
@@ -39,7 +41,7 @@ Agent Computer 为兼容的智能体提供持久的 Linux 工作空间，用于�
 <a id="check-the-same-page-your-agent-sees"></a>
 ### 查看智能体正在看的页面
 
-请智能体打开保存的 HTML 报告并检查排版。在本地 Podman 浏览器预览中，你可以观察活动页面、取得控制权亲自点击查看，再把同一个标签页交还给智能体继续操作。预览可打开本地工作空间页面，并镜像显示活动页面。
+如果 Chromium 在启用沙箱的情况下可以正常运行，请让智能体打开已保存的 HTML 报告并检查排版。[Podman 预览版](#see-the-browser-handoff)的设计目标是让你查看本地页面、接管操作，再将同一个标签页交还给智能体。
 
 <a id="hand-off-a-result-without-handing-over-the-whole-computer"></a>
 ### 交付成果而不交出整台计算机
@@ -89,7 +91,7 @@ Agent Computer 可与现有智能体同时使用。你可以从命令行操作�
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Docker 设置](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[连接 MCP 客户端](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[使用离线浏览器或试用查看器](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[检查离线浏览器并准备使用查看器](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[断开连接后恢复任务](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [传入文件并取回成果](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [路线图](ROADMAP.md) · [打包](packaging/README.md)
 
