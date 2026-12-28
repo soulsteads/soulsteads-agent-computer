@@ -53,6 +53,8 @@ mod runtime;
 mod settings;
 #[cfg(unix)]
 mod settings_storage;
+#[cfg(test)]
+mod team_metadata;
 
 use runtime::Runtime;
 
