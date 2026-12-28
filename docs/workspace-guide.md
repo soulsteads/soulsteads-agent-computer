@@ -120,7 +120,15 @@ Use a guest image with `/bin/sh`, `/bin/readlink`, and `/bin/head`. Each command
 ## Work with a browser inside the computer
 
 Use a running workspace built from a trusted image containing `/usr/bin/chromium`.
-Run the browser-specific check before connecting an MCP client.
+Check `agent-computer --help` on the host. A release and a source build can
+report the same version while offering different commands.
+
+The [published v0.2.0 CLI](https://github.com/soulsteads/soulsteads-agent-computer/blob/v0.2.0/README.md#work-with-a-browser-inside-the-computer)
+provides `browser status` and `browser render`. On that release, use the
+local render example below and verify the expected page content before
+connecting an MCP client.
+
+If help lists `browser doctor`, run it before connecting an MCP client.
 
 ```bash
 agent-computer browser doctor example
@@ -139,14 +147,13 @@ on a supported host. The reviewed viewer currently requires a compatible
 Podman workspace. Container browser diagnostics make no changes to host
 or runtime policy.
 
-If `browser_open` reports a closed pipe, run the browser doctor command
+If `browser_open` reports a closed pipe, repeat the readiness check
 for the same workspace and engine. A zygote failure means Chromium's process
 launcher failed during startup. Check the image's Chromium
 and sandbox packages and their compatibility with the host and runtime.
 Keep the browser sandbox and workspace isolation enabled. If the browser's
 exit was unconfirmed, have the operator stop and restart the workspace
-before reconnecting. Verify that browser doctor succeeds before opening
-a new session.
+before reconnecting. Verify readiness before opening a new session.
 
 For a local `report.html`, use
 `agent-computer browser render example reports report.html`. Chromium
@@ -192,6 +199,11 @@ fresh key-file path for the next launch. Docker and KVM viewer support are
 not included in this first slice.
 
 ### Recommend and activate reviewed buttons with local Vela
+
+This example requires `browser target-demo` and
+`--allow-reviewed-browser-activation` in `agent-computer --help`.
+The published v0.2.0 CLI supports [manual handoff](#watch-or-take-over-from-your-browser)
+and omits the reviewed controls.
 
 Create a sample report and a private host policy in a new directory. Use a
 disposable, running browser-capable workspace for this example.
@@ -259,6 +271,9 @@ Use those controls as well if the page requires a trusted pointer or keyboard ev
 
 ### Set viewer and decision timing
 
+The timing and storage examples below require `settings` commands in
+`agent-computer --help`. The published v0.2.0 CLI omits these commands.
+
 ```bash
 agent-computer settings init "$HOME/computer-target-demo/preferences.json"
 ```
@@ -272,6 +287,8 @@ edit these two preferences in the same file.
 ### Store or share Computer preferences
 
 Use a host directory with mode `0700` and a preferences file with mode `0600`.
+Choose a path under your home directory without group- or world-writable parents.
+
 The standalone storage commands work without an MCP session or a running
 workspace. In a terminal, choose `sqlite` or `postgres` and type `yes` after
 reviewing the changes. The `postgres` command prompts for the TLS connection

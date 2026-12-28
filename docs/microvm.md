@@ -70,6 +70,12 @@ render, inspect, screenshots, click, type, keyboard, scroll and up to four
 tabs. There is no guest command or artifact tool on this connection.
 Existing container clients do not change.
 
+The guest browser service shipped in **v0.2.0** can exit immediately if
+it starts before the host client connects. With that release, boot the VM,
+start the host MCP client in step 4, then promptly run the guest command
+in step 3 without waiting for MCP initialization to finish.
+The 60-second wait described below was added after v0.2.0.
+
 1. Prepare the trusted guest with `/usr/bin/chromium`, the Agent Computer
    binary, udev's `/dev/virtio-ports` links, and Linux virtio-console support.
    Create a physical `/workspace` owned by the unprivileged browser user; put
