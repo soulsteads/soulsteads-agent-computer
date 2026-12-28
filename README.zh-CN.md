@@ -75,7 +75,7 @@ Agent Computer 可与现有智能体同时使用。你可以从命令行操作�
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
-安装器锁定 v0.2.0，对照发布清单检查选定的压缩包，并安装至 `~/.soulsteads/bin`。其他安装方式和离线使用方法见[发布版验证和 Homebrew](packaging/README.md#homebrew)。
+安装器选择最新稳定发行版，对照发布清单检查选定的压缩包，并安装至 `~/.soulsteads/bin`。其他安装方式和离线使用方法见[发布版验证和 Homebrew](packaging/README.md#homebrew)。
 
 <a name="try-the-lifecycle-from-source"></a>
 

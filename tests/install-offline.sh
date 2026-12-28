@@ -113,6 +113,10 @@ chmod 0755 "$root/payload/agent-computer"
 bash packaging/package-release.sh "$tag" "$root/payload/agent-computer" "$root/payload/LICENSE" "$root/pinned"
 asset="agent-computer-$tag-$target.tar.gz"
 cp -- "$root/pinned/$asset.sha256" "$root/pinned/SHA256SUMS"
+# Online manifest matches the actual aggregate contract (offline single lane remains supported).
+for name in agent-computer-$tag-{x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-apple-darwin,aarch64-apple-darwin}.tar.gz agent-computer_0.2.0-1_{amd64,arm64}.deb provenance.json; do
+    [ "$name" = "$asset" ] || printf '%064d  %s\n' 0 "$name" >> "$root/pinned/SHA256SUMS"
+done
 mkdir "$root/mockbin" "$root/piped-home"
 mkdir -p "$root/piped-home/.local/bin"
 cat > "$root/legacy-sentinel" <<'BIN'
@@ -125,11 +129,17 @@ cat > "$root/mockbin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
 url=${!#}
-base=https://github.com/soulsteads/soulsteads-agent-computer/releases/download/v0.2.0/
+base=https://github.com/soulsteads/soulsteads-agent-computer/releases
+if [[ "$url" = "$base/latest" || "$url" = "$base/tag/v0.2.0" ]]; then
+    printf '200\t%s/tag/v0.2.0' "$base"
+    exit 0
+fi
+base="$base/download/v0.2.0/"
 [[ "$url" = "$base"* && "${url#"$base"}" != */* ]]
 while [ "$#" -gt 1 ]; do
     if [ "$1" = --output ]; then
         cp -- "$PINNED_FIXTURE/${url#"$base"}" "$2"
+        printf '200\t%s' 'https://release-assets.githubusercontent.com/fixture'
         exit 0
     fi
     shift
@@ -141,6 +151,57 @@ cat ./install.sh | HOME="$root/piped-home" PATH="$root/mockbin:$root/piped-home/
 [ "$("$root/piped-home/.soulsteads/bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
 cmp -- "$root/legacy-sentinel" "$root/piped-home/.local/bin/agent-computer"
 [ "$(PATH="$root/piped-home/.local/bin:$PATH" agent-computer --version)" = "legacy-path-sentinel" ]
+# New default mode does not overwrite or replace an identical file's inode.
+identity() {
+    if stat -c %i "$1" >/dev/null 2>&1; then stat -c %i "$1"; else stat -f %i "$1"; fi
+}
+installed="$root/piped-home/.soulsteads/bin/agent-computer"
+old_inode=$(identity "$installed")
+HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh
+[ "$(identity "$installed")" = "$old_inode" ]
+printf 'unrelated executable\n' > "$installed"
+if HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh; then exit 1; fi
+[ "$(cat "$installed")" = 'unrelated executable' ]
+[ "$(identity "$installed")" = "$old_inode" ]
+HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh --replace
+[ "$("$installed" --version)" = 'agent-computer 0.2.0' ]
+
+# The public release contract admits seven exact entries and never falls back.
+cp "$root/pinned/SHA256SUMS" "$root/online-sums"
+for bad in missing duplicate unknown; do
+    cp "$root/online-sums" "$root/pinned/SHA256SUMS"
+    case "$bad" in
+        missing) sed '$d' "$root/online-sums" > "$root/pinned/SHA256SUMS" ;;
+        duplicate) head -1 "$root/online-sums" >> "$root/pinned/SHA256SUMS" ;;
+        unknown) printf '%064d  extra.tar.gz\n' 0 >> "$root/pinned/SHA256SUMS" ;;
+    esac
+    if HOME="$root/bad-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh; then exit 1; fi
+    [ ! -e "$root/bad-home/.soulsteads" ]
+done
+cp "$root/online-sums" "$root/pinned/SHA256SUMS"
+# New source mode checks the destination before Git or the native build.
+cat > "$root/mockbin/git" <<'GIT'
+#!/bin/sh
+: > "$GIT_SOURCE_MARKER"
+exit 99
+GIT
+chmod 0755 "$root/mockbin/git"
+mkdir "$root/source-dest"
+mkdir -m 777 "$root/source-unsafe"
+chmod 777 "$root/source-unsafe"
+ln -s "$root/source-dest" "$root/source-link"
+for unsafe in "$root/source-link/bin" "$root/source-unsafe/bin"; do
+    if HOME="$root/override-home" PATH="$root/mockbin:$PATH" GIT_SOURCE_MARKER="$root/source-git-called" bash ./install.sh --source --dry-run --bin-dir "$unsafe"; then exit 1; fi
+    [ ! -e "$root/source-git-called" ]
+done
+HOME="$root/dry-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh --version "$tag" --dry-run | grep -F "$asset"
+[ ! -e "$root/dry-home/.soulsteads" ]
+for invalid in '--source --version v0.2.0' '--source --github-cli' '--github-cli' '--release-dir /tmp'; do
+    # This argument list contains only fixed test literals.
+    if HOME="$root/bad-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh $invalid; then exit 1; fi
+    [ ! -e "$root/bad-home/.soulsteads" ]
+done
+
 mkdir "$root/override-home"
 HOME="$root/override-home" bash ./install.sh --version "$tag" --release-dir "$root/pinned" --bin-dir "$root/override-bin"
 [ "$("$root/override-bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
