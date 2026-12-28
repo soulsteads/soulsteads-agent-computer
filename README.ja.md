@@ -72,7 +72,7 @@ Agent Computer は既存のエージェントと併用できます。コマン�
 リポジトリをクローンせずに公開済み CLI をインストールできます：
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
 インストーラーは v0.2.0 に固定されており、選択したアーカイブをリリースマニフェストと照合して `~/.soulsteads/bin` にインストールします。ほかの方法やオフライン利用については[リリースの検証と Homebrew](packaging/README.md#homebrew)をご覧ください。

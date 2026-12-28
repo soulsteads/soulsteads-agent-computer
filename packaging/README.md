@@ -20,7 +20,7 @@ Linux qualification uses Ubuntu 24.04. Check the Debian runtime requirements wit
 The installer pins v0.2.0 and selects the native archive for your host. It checks the exact archive checksum from the release and runs the version check before replacing `~/.soulsteads/bin/agent-computer`. It stores the matching license and notices under a hidden directory beside the executable. It does not move or remove a prior executable in `~/.local/bin`.
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
 Verify the exact installed path before using PATH, which may still select an older executable:
