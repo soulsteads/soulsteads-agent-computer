@@ -7,6 +7,8 @@ mod job_receipt;
 mod mcp;
 mod microvm;
 mod runtime;
+#[cfg(test)]
+mod team_metadata;
 
 use runtime::Runtime;
 
