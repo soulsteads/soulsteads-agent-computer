@@ -9,7 +9,7 @@
 
 **Give agents their own workspace, not yours.**
 
-Agent Computer gives compatible agents a persistent Linux workspace for inputs, drafts and finished files. Stop it today and pick up the report tomorrow without needing the original chat. The local Podman browser preview lets you inspect a page and hand control back to the agent, with separate permissions for commands, browser operations and saved files.
+Agent Computer gives compatible agents a persistent Linux workspace for inputs, drafts and finished files. Stop it today and pick up the report tomorrow without needing the original chat. You grant separate permissions for commands, browser operations and saved files.
 
 **Early Linux developer preview.** Full desktop access is still in development.
 
@@ -17,7 +17,9 @@ Agent Computer gives compatible agents a persistent Linux workspace for inputs, 
 
 ## See the browser handoff
 
-Watch the agent’s browser, take control to check a report or add a note, then hand back the same tab. See [how to try the browser viewer](#watch-or-take-over-from-your-browser).
+**The viewer is an experimental Podman feature.** [Check sandboxed Chromium in your workspace](docs/workspace-guide.md#work-with-a-browser-inside-the-computer) before trying it. Chromium failed to start in our stock rootless Podman and Docker tests. We have yet to verify a live handoff with a container browser.
+
+On a supported Linux host, the [offline KVM browser preview](docs/microvm.md#use-the-browser-from-an-mcp-client) offers browser tools through MCP. The viewer requires Podman.
 
 ![Agent Computer’s desktop browser viewer in manual control, showing a sample returns report and the Return to agent button](docs/screenshots/browser-handoff-desktop.png)
 
@@ -31,7 +33,7 @@ Give an agent a CSV and ask it to save a short report alongside it. Stop the wor
 
 ### Check the same page your agent sees
 
-Ask the agent to open a saved HTML report and check its layout. In the local Podman browser preview, you can watch the active page, take control to click through it yourself, and hand the same tab back so the agent can continue. The preview opens local workspace pages and mirrors the active page.
+With a working sandboxed browser, ask the agent to open a saved HTML report and check its layout. The [Podman viewer preview](#see-the-browser-handoff) is designed for inspecting a local page, taking control and returning the same tab to the agent.
 
 ### Hand off a result without handing over the whole computer
 
@@ -75,7 +77,7 @@ After installing the released CLI, [set up a named workspace](docs/workspace-gui
 
 - <a name="use-docker-instead"></a><a name="try-a-kvm-microvm"></a>[Docker setup](docs/workspace-guide.md#use-docker-instead) · [KVM microVM](docs/microvm.md)
 - <a name="use-it-from-an-mcp-client"></a>[Connect an MCP client](docs/workspace-guide.md#use-it-from-an-mcp-client)
-- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Use the offline browser or try the viewer](docs/workspace-guide.md#watch-or-take-over-from-your-browser)
+- <a name="work-with-a-browser-inside-the-computer"></a><a name="watch-or-take-over-from-your-browser"></a>[Check the offline browser before trying the viewer](docs/workspace-guide.md#work-with-a-browser-inside-the-computer)
 - [Try reviewed browser controls with local Vela](docs/workspace-guide.md#recommend-and-activate-reviewed-buttons-with-local-vela)
 - <a name="check-a-job-after-a-disconnect"></a><a name="bring-an-input-file-in-and-retrieve-a-saved-report"></a>[Recover a job after disconnect](docs/workspace-guide.md#check-a-job-after-a-disconnect) · [Bring files in and retrieve results](docs/workspace-guide.md#bring-an-input-file-in-and-retrieve-a-saved-report)
 - [Roadmap](ROADMAP.md) · [Packaging](packaging/README.md)

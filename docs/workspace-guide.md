@@ -119,7 +119,16 @@ Use a guest image with `/bin/sh`, `/bin/readlink`, and `/bin/head`. Each command
 
 ## Work with a browser inside the computer
 
-Use a running workspace built from a trusted image containing `/usr/bin/chromium`.
+Use a running workspace built from a trusted image containing `/usr/bin/chromium`
+and its sandbox package. Use the same `workspace` variable as in
+[workspace setup](#create-your-persistent-workspace).
+
+**Container browser support is unverified.** Debian 13 Chromium 156 failed
+to start with stock rootless Podman 4.9 on Ubuntu 24.04, Podman 5.4 on
+Debian 13 and Docker Engine 29 on Debian 13. The workspace and Chromium
+version checks passed in those tests. Keep both sandboxes enabled.
+If Chromium cannot render a page, stop before trying the viewer.
+
 Check `agent-computer --help` on the host. A release and a source build can
 report the same version while offering different commands.
 
@@ -131,9 +140,9 @@ connecting an MCP client.
 If help lists `browser doctor`, run it before connecting an MCP client.
 
 ```bash
-agent-computer browser doctor example
-# For a rootless Docker workspace:
-agent-computer --runtime docker browser doctor example
+agent-computer browser doctor "$workspace"
+# For a rootless Docker workspace, use this instead:
+# agent-computer --runtime docker browser doctor "$workspace"
 ```
 
 `browser status` reports the installed version. `browser doctor` also
@@ -162,10 +171,17 @@ Keep the browser sandbox and workspace isolation enabled. If the browser's
 exit was unconfirmed, have the operator stop and restart the workspace
 before reconnecting. Verify readiness before opening a new session.
 
-For a local `report.html`, use
-`agent-computer browser render example reports report.html`. Chromium
-uses a named profile under the workspace and exits after returning the
-bounded DOM.
+For a local `report.html`, import the file once and check that the rendered
+HTML contains the expected text. Skip the import if the file is already in
+the workspace. For Docker, add `--runtime docker` before each subcommand.
+
+```bash
+agent-computer artifact import "$workspace" report.html < report.html &&
+  agent-computer browser render "$workspace" reports report.html
+```
+
+Chromium uses a named profile under the workspace and exits after returning
+the bounded DOM.
 
 For interactive control, pass `--allow-browser` after the workspace name in the MCP arguments. This does not enable the general guest command tool:
 
@@ -183,11 +199,13 @@ Live tabs and their numeric IDs are scoped to one MCP connection. Its browser pr
 
 ### Watch or take over from your browser
 
-On Linux with rootless Podman, add `--browser-web` to the same MCP command
-that runs the agent’s Chromium session:
+First [verify a sandboxed render](#work-with-a-browser-inside-the-computer)
+in this rootless Podman workspace. Live container handoff is still unverified.
+If the render succeeds, add `--browser-web` to the same MCP command that runs
+the agent’s Chromium session.
 
 ```bash
-agent-computer mcp example --allow-browser --browser-web /path/to/private-dir/browser.key
+agent-computer mcp "$workspace" --allow-browser --browser-web /path/to/private-dir/browser.key
 ```
 
 Use a new key-file path in a private **host** directory outside the workspace.
