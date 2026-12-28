@@ -73,7 +73,7 @@ Instala la CLI publicada sin clonar el repositorio:
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
 ```
 
-El instalador fija la versión v0.2.0, comprueba el archivo elegido contra el manifiesto de la versión e instala en `~/.local/bin`. Consulta [verificación de la versión y Homebrew](packaging/README.md#homebrew) para ver alternativas y uso sin conexión.
+El instalador fija la versión v0.2.0, comprueba el archivo elegido contra el manifiesto de la versión e instala en `~/.soulsteads/bin`. Consulta [verificación de la versión y Homebrew](packaging/README.md#homebrew) para ver alternativas y uso sin conexión.
 
 <a name="try-the-lifecycle-from-source"></a>
 
