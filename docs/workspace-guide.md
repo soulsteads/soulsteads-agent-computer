@@ -30,7 +30,7 @@ rootless engine. The native macOS CLI does not provision that host.
 
 ## Create your persistent workspace
 
-Run these commands on the Linux machine that will hold your workspace, as your ordinary user with working **rootless Podman**. The workflow also works with `--runtime docker` after [rootless Docker setup](#use-docker-instead). Use the installed `agent-computer` executable; if your shell hasn't picked up `~/.local/bin` yet, add it to PATH for this session.
+Run these commands on the Linux machine that will hold your workspace, as your ordinary user with working **rootless Podman**. The workflow also works with `--runtime docker` after [rootless Docker setup](#use-docker-instead). Use the installed `agent-computer` executable. If you used the Bash installer, verify `"$HOME/.soulsteads/bin/agent-computer" --version` and put that directory before older copies on PATH for this session.
 
 1. Run `agent-computer doctor` to check the machine and engine.
 2. From your rootless Podman account, pull the trusted image your agent needs. Use its full `registry/repository@sha256:…` reference from `podman image inspect IMAGE` (look for `RepoDigests`).

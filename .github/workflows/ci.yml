@@ -68,12 +68,21 @@ jobs:
           trap 'rm -rf -- "$tmp"' EXIT
           export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data"
           mkdir -m 700 "$HOME"
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nprintf "%%s\\n" legacy-path-sentinel\n' > "$tmp/legacy-sentinel"
+          install -m 0755 "$tmp/legacy-sentinel" "$HOME/.local/bin/agent-computer"
+          legacy="$HOME/.local/bin/agent-computer"
+          legacy_identity=$(stat -c '%d:%i:%a' "$legacy")
+          export PATH="$HOME/.local/bin:$PATH"
           [[ "$INSTALL_REF" =~ ^[a-f0-9]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$INSTALL_REF"
           curl -fsSL "https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/$INSTALL_REF/install.sh" | bash
-          bin="$HOME/.local/bin"
+          bin="$HOME/.soulsteads/bin"
           test -x "$bin/agent-computer"
-          "$bin/agent-computer" --version | grep -Ex 'agent-computer [0-9]+\.[0-9]+\.[0-9]+'
+          test "$("$bin/agent-computer" --version)" = 'agent-computer 0.2.0'
+          cmp "$tmp/legacy-sentinel" "$legacy"
+          test "$(stat -c '%d:%i:%a' "$legacy")" = "$legacy_identity"
+          test "$(agent-computer --version)" = 'legacy-path-sentinel'
           "$bin/agent-computer" --help > /dev/null
           notices=("$bin"/.agent-computer-notices-*)
           test "${#notices[@]}" -eq 1
