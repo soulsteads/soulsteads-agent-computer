@@ -223,21 +223,25 @@ def verify_viewer(port, key, browser):
         from playwright.sync_api import expect, sync_playwright
         with sync_playwright() as playwright:
             # This Chromium renders the host-side UI; the guest below remains a fixture.
-            client = playwright.chromium.launch(executable_path=chromium)
+            client = playwright.chromium.launch(executable_path=chromium, chromium_sandbox=True)
             try:
                 for width, height in ((1280, 840), (390, 844)):
                     page = client.new_page(viewport={"width": width, "height": height})
                     page.goto(origin)
                     expect(page.get_by_role("heading", name="Browser")).to_be_visible()
-                    page.get_by_label("Viewer access key").fill(key)
-                    page.get_by_role("button", name="Connect").click()
+                    secret = page.get_by_label("Viewer access key")
+                    secret.fill(key)
+                    secret.press("Enter")
                     expect(page.locator("#mode")).to_have_text("Watching")
                     img = page.get_by_role("img", name="Live view of the active Chromium tab")
                     expect(img).to_be_visible()
                     page.wait_for_function("document.querySelector('#screen').naturalWidth === 1024")
                     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-                    page.get_by_role("button", name="Take control").click()
+                    take = page.get_by_role("button", name="Take control")
+                    expect(take).to_be_focused()
+                    take.press("Enter")
                     expect(page.locator("#mode")).to_have_text("You’re in control")
+                    expect(img).to_be_focused()
                     assert browser("screenshot")["isError"]
                     rendered = img.get_attribute("src")
                     box = img.bounding_box()
@@ -249,11 +253,29 @@ def verify_viewer(port, key, browser):
                         "local fixture input" if width == 1280 else "report-verified")
                     page.get_by_role("button", name="Type", exact=True).click()
                     expect(img).not_to_have_attribute("src", rendered)
-                    page.get_by_role("button", name="Return to agent").click()
+                    hand_back = page.get_by_role("button", name="Return to agent")
+                    img.focus()
+                    page.keyboard.press("Shift+Tab")
+                    expect(hand_back).to_be_focused()
+                    hand_back.press("Enter")
                     expect(page.locator("#mode")).to_have_text("Watching")
+                    expect(take).to_be_focused()
                     assert not browser("screenshot")["isError"]
                     assert not browser("press_key", key="Shift+Tab")["isError"]
                     page.close()
+                    print(f"Viewer keyboard focus survives connect, takeover and handback at {width}px.")
+                assert not browser("close")["isError"]
+                page = client.new_page(viewport={"width": 390, "height": 844})
+                page.goto(origin)
+                secret = page.get_by_label("Viewer access key")
+                secret.fill(key)
+                secret.press("Enter")
+                expect(page.get_by_role("region", name="Workspace browser")).to_be_focused()
+                expect(page.get_by_text("Waiting for the agent to open a page…")).to_be_visible()
+                assert not browser("open", profile="test", file="report.html")["isError"]
+                expect(page.get_by_role("button", name="Take control")).to_be_enabled()
+                page.keyboard.press("Tab")
+                expect(page.get_by_role("button", name="Take control")).to_be_focused()
             finally:
                 client.close()
 

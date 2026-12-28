@@ -15,6 +15,7 @@ const png = /^iVBORw0KGgo[A-Za-z0-9+/=]+$/;
 const supported = new Set(["Tab", "Shift+Tab", "Enter", "Escape", "ArrowLeft", "ArrowRight",
   "ArrowUp", "ArrowDown", "Home", "End", "Backspace", "Delete"]);
 const setStatus = (message = "") => { $("status").textContent = message; };
+const focusTakeOrViewer = () => ($("take").disabled ? $("viewer") : $("take")).focus();
 
 async function request(op, args = {}, endpoint = "/api") {
   const result = await fetch(endpoint, {
@@ -35,6 +36,7 @@ async function request(op, args = {}, endpoint = "/api") {
 }
 
 function draw(frame) {
+  const focused = document.activeElement;
   if (Number.isInteger(frame.refresh_ms)) refreshMs = frame.refresh_ms;
   if (!frame.manual || frame.epoch !== control) control = null;
   const mine = control !== null;
@@ -78,6 +80,12 @@ function draw(frame) {
     clearReviewedSelection();
   }
   document.body.dataset.manual = String(mine);
+  // A control change disables the button the operator just activated.
+  if (focused === $("take") && $("take").disabled) {
+    (mine && active ? $("screen") : $("viewer")).focus();
+  } else if (focused === $("return") && $("return").disabled) {
+    focusTakeOrViewer();
+  }
 }
 
 async function refresh() {
@@ -102,8 +110,10 @@ $("connect").addEventListener("submit", async (event) => {
   $("secret").value = "";
   try {
     await refresh();
+    const focusedConnect = $("connect").contains(document.activeElement);
     $("connect").hidden = true;
     $("viewer").hidden = false;
+    if (focusedConnect) focusTakeOrViewer();
     setStatus();
     connected = true;
     setTimeout(loop, refreshMs);

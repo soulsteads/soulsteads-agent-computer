@@ -17,6 +17,7 @@ async function viewer() {
       value: "", textContent: "", events: {},
       addEventListener(name, listener) { this.events[name] = listener; },
       setAttribute() {}, removeAttribute() {},
+      contains() { return false; },
     });
     return elements.get(id);
   };
