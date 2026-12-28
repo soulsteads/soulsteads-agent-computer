@@ -72,7 +72,7 @@ Siklus hidup lokal di Linux, CLI perintah guest yang dibatasi, dan adaptor stdio
 Instal CLI yang telah diterbitkan tanpa melakukan clone pada repositori:
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
 Penginstal mengunci v0.2.0, memeriksa arsip yang dipilih terhadap manifes rilis, dan menginstal ke `~/.soulsteads/bin`. Lihat [verifikasi rilis dan Homebrew](packaging/README.md#homebrew) untuk alternatif serta penggunaan offline.

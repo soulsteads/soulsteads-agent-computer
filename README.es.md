@@ -72,7 +72,7 @@ El ciclo de vida local en Linux, la CLI de comandos de invitado de alcance limit
 Instala la CLI publicada sin clonar el repositorio:
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
 El instalador fija la versión v0.2.0, comprueba el archivo elegido contra el manifiesto de la versión e instala en `~/.soulsteads/bin`. Consulta [verificación de la versión y Homebrew](packaging/README.md#homebrew) para ver alternativas y uso sin conexión.
