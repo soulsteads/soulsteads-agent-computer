@@ -91,8 +91,10 @@ Existing container clients do not change.
 
 4. Configure the host MCP client with the absolute Agent Computer binary as
    its command and `["microvm", "browser-mcp", "/absolute/path/to/bundle"]`
-   as its arguments. If initialization times out, check the guest command
-   and port permissions, then reconnect explicitly.
+   as its arguments. The browser service allows 60 seconds for a host client
+   to connect. A socket on disk means QEMU is listening. The service needs
+   a connected MCP client before it can initialize. If initialization times out,
+   check the guest command and port permissions, then reconnect explicitly.
 
 Only one client/guest browser server should use the port at a time. A new
 connection gets new tabs; named profiles persist on the guest disk. If the

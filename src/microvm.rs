@@ -371,6 +371,24 @@ mod linux {
         Ok(())
     }
 
+    // Before QEMU has a host client, the guest virtio port reads as EOF.
+    // Peek through stdin's shared buffer so the SDK still gets the first byte.
+    // Only wait before the first request. A later EOF ends the session.
+    fn wait_for_browser_client(input: &mut impl io::BufRead, grace: Duration) -> Result<()> {
+        let start = Instant::now();
+        loop {
+            match input.fill_buf() {
+                Ok([]) if start.elapsed() >= grace => {
+                    return Err("no host browser client connected; start browser-mcp and retry the guest browser".into());
+                }
+                Ok([]) => thread::sleep(Duration::from_millis(50)),
+                Ok(_) => return Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(format!("cannot read the guest browser port: {error}")),
+            }
+        }
+    }
+
     fn guest_browser(uid: u32) -> Result<()> {
         let device = fs::metadata(format!("/dev/virtio-ports/{BROWSER_PORT}")).map_err(
             |_| "guest-browser requires the dedicated virtio browser port inside the VM",
@@ -412,6 +430,7 @@ mod linux {
             }
             Err(e) => return Err(format!("cannot inspect guest browser profiles: {e}")),
         }
+        wait_for_browser_client(&mut io::stdin().lock(), Duration::from_secs(60))?;
         crate::mcp::serve_guest_browser()
     }
 
@@ -520,6 +539,27 @@ mod linux {
                     .iter()
                     .any(|a| ["-qmp", "-netdev", "-virtfs", "-fsdev"].contains(a))
             );
+        }
+
+        #[test]
+        fn guest_browser_waits_only_for_the_first_request_and_preserves_its_bytes() {
+            struct Port(bool);
+            impl Read for Port {
+                fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+                    if !self.0 {
+                        self.0 = true;
+                        return Ok(0);
+                    }
+                    out[0] = b'{';
+                    Ok(1)
+                }
+            }
+            for connected in [true, false] {
+                let mut port = io::BufReader::new(Port(connected));
+                wait_for_browser_client(&mut port, Duration::from_secs(1)).unwrap();
+                assert_eq!(port.buffer(), b"{");
+            }
+            assert!(wait_for_browser_client(&mut io::empty(), Duration::ZERO).is_err());
         }
 
         #[test]
