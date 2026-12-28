@@ -139,6 +139,15 @@ on a supported host. The reviewed viewer currently requires a compatible
 Podman workspace. Container browser diagnostics make no changes to host
 or runtime policy.
 
+If `browser_open` reports a closed pipe, run the browser doctor command
+for the same workspace and engine. A zygote failure means Chromium's process
+launcher failed during startup. Check the image's Chromium
+and sandbox packages and their compatibility with the host and runtime.
+Keep the browser sandbox and workspace isolation enabled. If the browser's
+exit was unconfirmed, have the operator stop and restart the workspace
+before reconnecting. Verify that browser doctor succeeds before opening
+a new session.
+
 For a local `report.html`, use
 `agent-computer browser render example reports report.html`. Chromium
 uses a named profile under the workspace and exits after returning the

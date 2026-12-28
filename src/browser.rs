@@ -154,6 +154,10 @@ trap '/bin/rm -rf -- "$profile"' EXIT
         || stderr.contains("Resource temporarily unavailable")
     {
         "Chromium could not create the processes or threads it needs under the workspace's resource limits."
+    } else if stderr.contains("Zygote process exited prematurely")
+        || stderr.contains("Failed to receive hello message from zygote")
+    {
+        "Chromium's zygote process failed during startup. Check the browser image and its compatibility with the current host and container policies."
     } else if stderr.contains("chrome_crashpad_handler") || stderr.contains("Permission denied") {
         "Chromium could not open writable configuration or profile storage in the workspace."
     } else if matches!(result.code, 124 | 137 | 143) {

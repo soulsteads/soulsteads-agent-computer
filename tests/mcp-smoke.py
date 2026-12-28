@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 
-def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, artifact=None, expected=None, verify=None, viewer_key=None):
+def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, artifact=None, expected=None, verify=None, viewer_key=None, startup_failure=None):
     args = [binary, "--runtime", runtime, "mcp", workspace] + (["--allow-exec"] if allow_exec else []) + (["--allow-browser"] if allow_browser else [])
     if artifact is not None:
         args += ["--read-artifact", artifact]
@@ -88,7 +88,18 @@ def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, ar
             assert request("tools/call", {"name": "artifact_read", "arguments": override})["isError"]
         if not allow_browser:
             assert request("tools/call", {"name":"browser_press_key","arguments":{"key":"Tab"}})["isError"]
-        if allow_browser:
+        if startup_failure:
+            args = {"profile": startup_failure, "file": "report.html"}
+            failed = request("tools/call", {"name": "browser_open", "arguments": args})
+            assert failed["isError"], failed
+            message = failed["content"][0]["text"]
+            if startup_failure == "oversized":
+                assert "oversized frame" in message and "browser doctor" not in message, message
+            else:
+                assert "agent-computer browser doctor example" in message and "oversized" not in message, message
+            retry = request("tools/call", {"name": "browser_open", "arguments": args})
+            assert retry["isError"] and "exit was not confirmed" in retry["content"][0]["text"], retry
+        elif allow_browser:
             probe = request("tools/call", {"name": "browser_status"})
             assert not probe["isError"], probe
             assert "Chromium" in json.loads(probe["content"][0]["text"])["stdout"]
@@ -307,6 +318,7 @@ else:
             '  "container inspect --format {{.State.Running}} soulsteads-ac-example ") echo true;;\n'
             '  "exec --user=1000:1000 --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /bin/echo mcp-ok ") echo mcp-ok;;\n'
             '  "exec --user=1000:1000 --env=HOME=/workspace --env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config --env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /usr/bin/chromium --version ") echo "Chromium fixture";;\n'
+            '  "exec "*" /bin/sh -c "*"--dump-dom about:blank ") echo "$AC_DOCTOR_ERROR" >&2; exit 134;;\n'
             '  "exec --user=1000:1000 --env=HOME=/workspace --env=XDG_CONFIG_HOME=/workspace/.agent-computer-browser/config --env=XDG_CACHE_HOME=/workspace/.agent-computer-browser/cache --workdir=/workspace soulsteads-ac-example /bin/timeout -k 2 30 /usr/bin/chromium --headless --no-first-run --dump-dom --user-data-dir=/workspace/.agent-computer-browser/test file:///workspace/report.html ") echo "<p>report</p>";;\n'
             '  *) printf "%s" "$*" >&2; exit 42;;\nesac\n'
         )
@@ -410,6 +422,13 @@ else:
         assert not list(guest.glob(".agent-computer-import.*"))
         invalid = subprocess.run(command[:-1] + ["../outside.txt"], env=env, capture_output=True)
         assert invalid.returncode and not invalid.stdout
+        for failure in ("Zygote process exited prematurely with exit code -1",
+                        "Failed to receive hello message from zygote"):
+            doctor = subprocess.run([binary, "browser", "doctor", "example"],
+                                    env=env | {"AC_DOCTOR_ERROR": failure}, capture_output=True, text=True)
+            assert doctor.returncode == 1 and "zygote" in doctor.stderr, doctor.stderr
+        for fault in ("closed", "oversized"):
+            session(binary, "example", env, allow_browser=True, startup_failure=fault)
         session(binary, "example", env, allow_exec=True)
         session(binary, "example", env, allow_browser=True)
         try:

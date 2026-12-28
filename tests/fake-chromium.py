@@ -12,11 +12,18 @@ assert sys.argv[1:10] == [
     "--workdir=/workspace", "soulsteads-ac-example",
     "/bin/sh", "-c", 'exec "$@" 3<&0 4>&1 1>&2',
 ]
+assert not any("--no-sandbox" in arg or "remote-debugging-port" in arg for arg in sys.argv)
+# An early exit and a frame exceeding the limit must have distinct diagnostics.
+if sys.argv[15] in ("--user-data-dir=/workspace/.agent-computer-browser/closed",
+                    "--user-data-dir=/workspace/.agent-computer-browser/oversized"):
+    assert sys.stdin.buffer.read(1)
+    if sys.argv[15].endswith("/oversized"):
+        sys.stdout.buffer.write(b"x" * (2 * 1024 * 1024 + 1))
+    sys.exit(1)
 assert sys.argv[10:17] == [
     "agent-computer-browser", "/usr/bin/chromium", "--headless", "--no-first-run",
     "--remote-debugging-pipe", "--user-data-dir=/workspace/.agent-computer-browser/test", "about:blank",
 ]
-assert not any("--no-sandbox" in arg or "remote-debugging-port" in arg for arg in sys.argv)
 
 
 def png_chunk(tag, data):

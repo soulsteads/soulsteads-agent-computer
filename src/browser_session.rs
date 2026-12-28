@@ -12,6 +12,8 @@ use tokio::{
     time::{Instant, sleep, timeout},
 };
 
+const INPUT_CLOSED: &str = "Chromium's input pipe closed";
+const OUTPUT_CLOSED: &str = "Chromium's output pipe closed before a complete response";
 const MAX_FRAME: u64 = 2 * 1024 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(8);
 const WIDTH: u64 = 1024;
@@ -117,6 +119,25 @@ pub(super) struct Browser {
     healthy: bool,
 }
 
+fn startup_error(target: &Target, error: String) -> String {
+    if error != INPUT_CLOSED && error != OUTPUT_CLOSED {
+        return error;
+    }
+    let w = match target {
+        Target::Container(w) => w,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        Target::MicrovmGuest => return error,
+    };
+    let engine = match w.runtime {
+        crate::Runtime::Podman => "",
+        crate::Runtime::Docker => " --runtime docker",
+    };
+    format!(
+        "{error}. Run agent-computer{engine} browser doctor {} to check Chromium startup.",
+        w.id
+    )
+}
+
 impl Browser {
     pub(super) async fn open(workspace: &Target, profile: &str, file: &str) -> Result<Self> {
         let profile = workspace.profile(profile)?;
@@ -170,13 +191,10 @@ impl Browser {
             next_tab: 1,
             healthy: true,
         };
-        session.open_tab(file).await.map_err(|error| {
-            if error.contains("pipe") || error.contains("exited") {
-                format!("{error}; run agent-computer browser doctor for sandbox diagnostics")
-            } else {
-                error
-            }
-        })?;
+        session
+            .open_tab(file)
+            .await
+            .map_err(|error| startup_error(workspace, error))?;
         Ok(session)
     }
 
@@ -335,11 +353,8 @@ impl Browser {
             self.input
                 .write_all(&data)
                 .await
-                .map_err(|_| "Chromium's input pipe closed")?;
-            self.input
-                .flush()
-                .await
-                .map_err(|_| "Chromium's input pipe closed")?;
+                .map_err(|_| INPUT_CLOSED)?;
+            self.input.flush().await.map_err(|_| INPUT_CLOSED)?;
             loop {
                 let mut frame = Vec::new();
                 let count = (&mut self.output)
@@ -347,11 +362,11 @@ impl Browser {
                     .read_until(0, &mut frame)
                     .await
                     .map_err(|_| "could not read Chromium output")?;
-                if count == 0 || frame.pop() != Some(0) {
-                    return Err("Chromium stopped or returned an oversized frame");
-                }
                 if count as u64 > MAX_FRAME {
                     return Err("Chromium returned an oversized frame");
+                }
+                if frame.pop() != Some(0) {
+                    return Err(OUTPUT_CLOSED);
                 }
                 let msg: Value =
                     serde_json::from_slice(&frame).map_err(|_| "invalid Chromium response")?;
@@ -852,6 +867,23 @@ fn summarize(tree: &Value) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_diagnostics_follow_the_selected_runtime() {
+        let docker =
+            Target::Container(crate::Workspace::new("review", crate::Runtime::Docker).unwrap());
+        for message in [INPUT_CLOSED, OUTPUT_CLOSED] {
+            assert!(
+                startup_error(&docker, message.into())
+                    .contains("agent-computer --runtime docker browser doctor review")
+            );
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            assert_eq!(
+                startup_error(&Target::MicrovmGuest, message.into()),
+                message
+            );
+        }
+    }
 
     #[test]
     fn exact_ax_identity_requires_a_unique_enabled_node() {
