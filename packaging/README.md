@@ -73,4 +73,4 @@ Test a generated formula in a local tap with `brew install` and `brew test` befo
 
 ## Maintain the root installer
 
-`install.sh` is self-contained generated Bash from [Platform at `147755ea`](https://github.com/soulsteads/soulsteads-platform/tree/147755eab640fb8271acab05cb8f6dd97f81062c/tooling/installer). Maintainers can reproduce it from that exact Platform checkout with `python3 -B tooling/installer/generate_dynamic.py computer --check /absolute/path/to/install.sh`. The existing source verification hook checks the independently fixed script SHA-256. No runtime Platform fetch or extra generated-fragment copy is needed.
+`install.sh` is self-contained generated Bash from [Platform at `147755ea`](https://github.com/soulsteads/soulsteads-platform/tree/147755eab640/tooling/installer). Maintainers can reproduce it from that exact Platform checkout with `python3 -B tooling/installer/generate_dynamic.py computer --check /absolute/path/to/install.sh`. The existing source verification hook checks the independently fixed script SHA-256. No runtime Platform fetch or extra generated-fragment copy is needed.

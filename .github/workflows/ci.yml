@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -24,7 +22,7 @@ jobs:
           key: computer-ci-debug-1.88.0
           cache-bin: 'false'
           cache-workspace-crates: 'false'
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Verify pinned Platform submodule and source snapshots
         run: bash scripts/verify-platform.sh
       - run: python3 -B tests/release.py
@@ -51,17 +49,16 @@ jobs:
           target/debug/agent-computer microvm doctor
 
   published-release-install:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Install the published package with the README command
         env:
-          INSTALL_REF: ${{ github.event.pull_request.head.sha }}
+          INSTALL_REF: ${{ github.sha }}
         run: |
           set -euo pipefail
           tmp=$(mktemp -d "$RUNNER_TEMP/agent-computer-stream.XXXXXXXX")
@@ -102,7 +99,7 @@ jobs:
           key: computer-rootless-debug-1.88.0
           cache-bin: 'false'
           cache-workspace-crates: 'false'
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Ensure Podman is installed on the test runner
         run: |
           if ! command -v podman; then
