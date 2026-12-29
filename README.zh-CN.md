@@ -77,6 +77,8 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-compute
 
 安装器选择最新稳定发行版，对照发布清单检查选定的压缩包，并安装至 `~/.soulsteads/bin`。其他安装方式和离线使用方法见[发布版验证和 Homebrew](packaging/README.md#homebrew)。
 
+重新运行同一安装程序即可更新标准位置中已验证的 CLI，不会改动工作区或正在运行的会话。若要选择指定版本，请在 `bash` 后添加 `-s -- --version v0.3.0`。只有在确认要替换无法验证的现有文件时，才使用 `-s -- --replace`。
+
 <a name="try-the-lifecycle-from-source"></a>
 
 <a id="create-your-persistent-workspace"></a>
