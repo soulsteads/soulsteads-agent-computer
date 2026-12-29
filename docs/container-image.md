@@ -34,3 +34,21 @@ rootless socket for that account. Never expose a rootful engine socket or use
 `--privileged` to make a nested setup pass. For a working guest, require
 `doctor`, a successful command, a saved artifact and a stop/start readback.
 The optional viewer still requires explicit browser and viewer grants.
+
+## Verify a standalone rootless workspace
+
+On a Linux host with rootless Podman and cgroup v2, build the native CLI and
+preload a digest-pinned guest. The check uses a separate BusyBox image with
+the utilities needed for the workspace lifecycle.
+
+```sh
+cargo build --locked --bin agent-computer
+podman pull docker.io/library/busybox:1.37.0
+guest=$(podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/busybox:1.37.0)
+bash tests/podman-lifecycle.sh "$PWD/target/debug/agent-computer" "$guest"
+```
+
+The check uses isolated workspace names and volumes. It verifies artifact
+readback after restart and replacement, job receipt persistence, and an
+explicitly granted viewer's loopback authentication. BusyBox exercises the
+idle viewer. To qualify rendering, use a [Chromium-capable guest](../tests/README.md).

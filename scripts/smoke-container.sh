@@ -14,12 +14,21 @@ run() {
 run --entrypoint sh "$image" -ec '
     test "$(id -u)" = 10001 && test -w /data && test -r /usr/share/doc/soulsteads-agent-computer/NOTICE
 '
+help=$(run "$image")
+printf '%s\n' "$help" | grep -F 'Agent Computer (Linux developer preview)' >/dev/null
 run "$image" --version
 run "$image" settings init /data/settings.json
+if refusal=$(run "$image" mcp viewer-smoke --browser-web /data/viewer.key 2>&1); then
+    echo "The viewer started without a browser grant" >&2
+    exit 1
+fi
+printf '%s\n' "$refusal" | grep -F -- '--browser-web requires Linux Podman and --allow-browser' >/dev/null
 run --entrypoint sh "$image" -ec '
     test -s /data/settings.json
     test "$(stat -c %a /data/settings.json)" = 600
+    test ! -e /data/viewer.key
     test ! -S /var/run/docker.sock
+    test ! -S /run/user/10001/docker.sock
     command -v docker >/dev/null
 '
 if run "$image" --runtime docker doctor >/dev/null 2>&1; then

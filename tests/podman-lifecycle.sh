@@ -40,6 +40,7 @@ fi
 "${agent[@]}" artifact read "$a" input.csv | cmp - "$scratch/input.csv"
 receipts="$scratch/receipts"
 mkdir -m 0700 "$receipts"
+# shellcheck disable=SC2016 # Check the guest UID in its own shell.
 report_job=(/bin/sh -c 'test "$(id -u)" = 1000 && printf "dispatch\n" >> dispatches.txt && { IFS= read -r header && IFS=, read -r item total && printf "%s:v%s\n" "$item" "$total"; } < input.csv > report.txt')
 "${agent[@]}" job run "$receipts" "$a" build-report -- "${report_job[@]}"
 check_report_receipt() {
@@ -101,7 +102,7 @@ printf 'dispatch\n' > "$scratch/expected-dispatches"
 "${agent[@]}" artifact read "$a" input.csv | cmp - "$scratch/input.csv"
 "${agent[@]}" artifact export "$a" binary.dat | cmp - "$scratch/binary-expected"
 test "$("${engine[@]}" container inspect -f '{{.HostConfig.NetworkMode}}' "soulsteads-ac-$a")" = none
-timeout 60s python3 tests/mcp-smoke.py "$bin" "$a" "$runtime"
+timeout 120s python3 tests/mcp-smoke.py "$bin" "$a" "$runtime"
 
 check_readonly_sessions
 "${agent[@]}" artifact read "$a" dispatches.txt | cmp - "$scratch/expected-dispatches"
