@@ -13,7 +13,11 @@ import sys
 import tempfile
 
 
-def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, artifact=None, expected=None, verify=None, viewer_key=None, startup_failure=None):
+def session(
+    binary, workspace, env, *, allow_exec=False, allow_browser=False,
+    artifact=None, expected=None, verify=None, viewer_key=None,
+    startup_failure=None, exercise_chromium=True,
+):
     args = [binary, "--runtime", runtime, "mcp", workspace] + (["--allow-exec"] if allow_exec else []) + (["--allow-browser"] if allow_browser else [])
     if artifact is not None:
         args += ["--read-artifact", artifact]
@@ -103,7 +107,7 @@ def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, ar
                 blocked = request("tools/call", {"name": name, "arguments": arguments})
                 assert blocked["isError"], blocked
                 assert "exit was not confirmed" in blocked["content"][0]["text"], blocked
-        elif allow_browser:
+        elif allow_browser and exercise_chromium:
             probe = request("tools/call", {"name": "browser_status"})
             assert not probe["isError"], probe
             assert "Chromium" in json.loads(probe["content"][0]["text"])["stdout"]
@@ -174,10 +178,42 @@ def session(binary, workspace, env, *, allow_exec=False, allow_browser=False, ar
             assert not browser("navigate", file="next.html")["isError"]
             assert not browser("close")["isError"]
             assert browser("screenshot")["isError"]
+        elif viewer_key is not None:
+            verify_idle_viewer(port, key)
         if verify:
             verify(request)
         child.stdin.close()
-        assert child.wait(timeout=5) == 0, child.stderr.read()
+        status = child.wait(timeout=5)
+        stderr = child.stderr.read()
+        assert status == 0, stderr
+        if viewer_key is None:
+            assert "Agent Computer Browser:" not in stderr, stderr
+
+
+def verify_idle_viewer(port, key):
+    """Check the real listener and authentication without Chromium in the guest."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request("GET", "/")
+        response = connection.getresponse()
+        assert response.status == 200 and b"Viewer access key" in response.read()
+        assert response.getheader("Cache-Control") == "no-store"
+        headers = {
+            "Origin": f"http://127.0.0.1:{port}",
+            "Content-Type": "application/json",
+        }
+        connection.request("POST", "/api", '{"op":"frame"}', headers)
+        response = connection.getresponse()
+        assert response.status == 403
+        response.read()
+        headers["Authorization"] = "Bearer " + key
+        connection.request("POST", "/api", '{"op":"frame"}', headers)
+        response = connection.getresponse()
+        assert response.status == 200
+        frame = json.loads(response.read())
+        assert frame["png"] is None and frame["manual"] is False
+    finally:
+        connection.close()
 
 
 
@@ -299,11 +335,18 @@ binary = str(Path(sys.argv[1]).resolve())
 runtime = sys.argv[3] if len(sys.argv) > 3 else "podman"
 if len(sys.argv) >= 3:
     workspace = sys.argv[2]
-    session(binary, workspace, os.environ.copy())
-    session(binary, workspace, os.environ.copy(), allow_exec=True)
-    session(binary, workspace, os.environ.copy(), artifact="report.txt", expected="report:v1\n")
-    session(binary, workspace, os.environ.copy(), artifact="report.txt", expected="report:v1\n")
-    session(binary, workspace, os.environ.copy(), artifact="private.txt")
+    env = os.environ.copy()
+    session(binary, workspace, env)
+    session(binary, workspace, env, allow_exec=True)
+    session(binary, workspace, env, artifact="report.txt", expected="report:v1\n")
+    session(binary, workspace, env, artifact="report.txt", expected="report:v1\n")
+    session(binary, workspace, env, artifact="private.txt")
+    if runtime == "podman":
+        session(binary, workspace, env, allow_browser=True, exercise_chromium=False)
+        with tempfile.TemporaryDirectory() as root:
+            session(binary, workspace, env, allow_browser=True, exercise_chromium=False,
+                    viewer_key=Path(root) / "viewer.key")
+        print("Verified explicit viewer startup and authenticated idle state on rootless Podman.")
     print("Verified Artifact read after MCP reconnect and workspace recreation.\nVerified MCP stdio against a local rootless container runtime.")
 else:
     with tempfile.TemporaryDirectory() as root:
