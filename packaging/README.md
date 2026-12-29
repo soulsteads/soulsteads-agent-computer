@@ -31,6 +31,8 @@ Verify the exact installed path before using PATH, which may still select an old
 
 To install an exact published version, use the same Bash entry point ending in `| bash -s -- --version v0.2.0`. Use `| bash -s -- --source` to build the official main revision locally (Git, Python 3 for source verification, and the supported Rust toolchain/native build prerequisites are required). Both install only the CLI, not the Linux engine.
 
+To try a published prerelease, use its exact tag with `--version`. If builds for other platforms are still pending, the installer needs `jq` to verify GitHub release metadata and install only the available, verified archive for your host. The default remains the latest stable release.
+
 From the repository, use a previously downloaded archive and manifest with an absolute path. Choose a separate destination to test before upgrading.
 
 ```bash
@@ -71,4 +73,4 @@ Test a generated formula in a local tap with `brew install` and `brew test` befo
 
 ## Maintain the root installer
 
-`install.sh` is self-contained generated Bash from [Platform at `9b6ca700`](https://github.com/soulsteads/soulsteads-platform/tree/9b6ca700951344a78773d9ed1184d2233bb0e1ee/tooling/installer). Maintainers can reproduce it from that exact Platform checkout with `python3 -B tooling/installer/generate_dynamic.py computer --check /absolute/path/to/install.sh`. The existing source verification hook checks the independently fixed script SHA-256. No runtime Platform fetch or extra generated-fragment copy is needed.
+`install.sh` is self-contained generated Bash from [Platform at `147755ea`](https://github.com/soulsteads/soulsteads-platform/tree/147755eab640fb8271acab05cb8f6dd97f81062c/tooling/installer). Maintainers can reproduce it from that exact Platform checkout with `python3 -B tooling/installer/generate_dynamic.py computer --check /absolute/path/to/install.sh`. The existing source verification hook checks the independently fixed script SHA-256. No runtime Platform fetch or extra generated-fragment copy is needed.

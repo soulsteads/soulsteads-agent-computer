@@ -61,6 +61,6 @@ printf '%s  %s\n' '63f909549c59d375affb37ab40a3cf3dc72198af565256afda91589af4079
 (cd vendor && shasum -a 256 -c soulsteads-build.sha256)
 
 # Self-contained root installer generated from separately reviewed Platform
-# 9b6ca700951344a78773d9ed1184d2233bb0e1ee (not the runtime gitlink).
+# 147755eab640fb8271acab05cb8f6dd97f81062c (not the runtime gitlink).
 [[ -f install.sh && ! -L install.sh && -x install.sh ]]
-printf '%s  %s\n' 'fe9132d2c6b6739a49d4df7119d0d1614e398e4213049fb6952bb4e74de7934b' 'install.sh' | shasum -a 256 -c -
+printf '%s  %s\n' '59179aaa938e75105509d857683fbacdfcd5f2bfcc2dc79b783c50e0578e38a8' 'install.sh' | shasum -a 256 -c -
