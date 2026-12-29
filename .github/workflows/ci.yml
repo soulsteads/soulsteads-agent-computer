@@ -76,7 +76,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           [[ "$INSTALL_REF" =~ ^[a-f0-9]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$INSTALL_REF"
-          curl -fsSL "https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/$INSTALL_REF/install.sh" | bash
+          curl -fsSL "https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/$INSTALL_REF/install.sh" | bash -s -- --version v0.2.0
           bin="$HOME/.soulsteads/bin"
           test -x "$bin/agent-computer"
           test "$("$bin/agent-computer" --version)" = 'agent-computer 0.2.0'

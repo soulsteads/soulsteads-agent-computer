@@ -61,11 +61,17 @@ The local Linux lifecycle, bounded guest command CLI and workspace-bound stdio M
 
 Install the published CLI without cloning the repository:
 
+**Linux compatibility** (x86-64)
+
+- **Tested:** Debian 13, Arch Linux and Fedora 45. The Bash installer installed v0.2.0 on all three; the v0.3.0 archive was independently verified and its CLI version checked on all three. The latest-stable installer now selects v0.3.0 and passed on an isolated Linux host.
+- **Requirements:** v0.3.0 needs glibc 2.39 or newer. Use Bash, curl, trusted CA certificates, tar/gzip and standard utilities (diffutils for repeat installs). Guest persistence and browser takeover have not been qualified end to end for v0.3.0.
+- **Omarchy:** Expected to work because it is Arch-based; not directly tested.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
-The installer pins v0.2.0, checks the selected archive against the release manifest and installs to `~/.soulsteads/bin`. See [release verification and Homebrew](packaging/README.md#homebrew) for alternatives and offline use.
+The installer selects the latest stable release, checks the selected archive against the release manifest and installs to `~/.soulsteads/bin`. To upgrade an existing CLI, append `-s -- --replace` after `bash`; to select an exact version, append `-s -- --version v0.3.0`. See [release verification and Homebrew](packaging/README.md#homebrew) for alternatives and offline use.
 
 <a name="try-the-lifecycle-from-source"></a>
 
