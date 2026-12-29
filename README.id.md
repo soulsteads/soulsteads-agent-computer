@@ -77,6 +77,8 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-compute
 
 Penginstal memilih rilis stabil terbaru, memeriksa arsip yang dipilih terhadap manifes rilis, dan menginstal ke `~/.soulsteads/bin`. Lihat [verifikasi rilis dan Homebrew](packaging/README.md#homebrew) untuk alternatif serta penggunaan offline.
 
+Jalankan pemasang yang sama untuk memperbarui CLI terverifikasi di lokasi standar. Ruang kerja dan sesi yang sedang berjalan tidak diubah. Tambahkan `-s -- --version v0.3.0` setelah `bash` untuk memilih versi tertentu. Gunakan `-s -- --replace` hanya jika Anda memang ingin mengganti berkas yang tidak dapat diverifikasi.
+
 <a name="try-the-lifecycle-from-source"></a>
 
 <a id="create-your-persistent-workspace"></a>

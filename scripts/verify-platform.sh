@@ -60,7 +60,11 @@ PYLEGAL
 printf '%s  %s\n' '63f909549c59d375affb37ab40a3cf3dc72198af565256afda91589af4079866' 'vendor/soulsteads-build.sha256' | shasum -a 256 -c -
 (cd vendor && shasum -a 256 -c soulsteads-build.sha256)
 
-# Self-contained root installer generated from separately reviewed Platform
-# 147755eab640fb8271acab05cb8f6dd97f81062c (not the runtime gitlink).
+# Self-contained root installer derives release/source fragments from Platform
+# 147755eab640fb8271acab05cb8f6dd97f81062c and verified publisher from draft
+# 09b3be7a08c2f7624a92e8a3aad141b46aefbeaf (#22); not the runtime gitlink.
 [[ -f install.sh && ! -L install.sh && -x install.sh ]]
-printf '%s  %s\n' '59179aaa938e75105509d857683fbacdfcd5f2bfcc2dc79b783c50e0578e38a8' 'install.sh' | shasum -a 256 -c -
+printf '%s  %s\n' 'f8445a97c4875a84b4675b06daa82b3d853a6c5cf87c6bcce7f4c5d15de8685c' 'install.sh' | shasum -a 256 -c -
+
+verified_publisher_sha=$(awk '$0 == "# BEGIN PLATFORM VERIFIED RELEASE PUBLISH" { inside=1; next } $0 == "# END PLATFORM VERIFIED RELEASE PUBLISH" { inside=0; next } inside { print }' install.sh | shasum -a 256)
+[[ ${verified_publisher_sha%% *} == 'b036558a788762511c3b3af35b72e5f17c27c5e7008e44826c72ea5e4dd3108d' ]]

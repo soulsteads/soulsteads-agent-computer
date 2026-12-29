@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname "$0")/.."
-root=$(mktemp -d "${TMPDIR:-/tmp}/agent-computer-install-test.XXXXXXXX")
+root=$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-$HOME}}/agent-computer-install-test.XXXXXXXX")
 trap 'rm -rf -- "$root"' EXIT
 export HOME="$root/home"
 mkdir -p "$HOME" "$root/payload" "$root/release"
@@ -130,11 +130,12 @@ cat > "$root/mockbin/curl" <<'CURL'
 set -euo pipefail
 url=${!#}
 base=https://github.com/soulsteads/soulsteads-agent-computer/releases
-if [[ "$url" = "$base/latest" || "$url" = "$base/tag/v0.2.0" ]]; then
-    printf '200\t%s/tag/v0.2.0' "$base"
+fixture_tag=${FIXTURE_TAG:-v0.2.0}
+if [[ "$url" = "$base/latest" || "$url" = "$base/tag/$fixture_tag" ]]; then
+    printf '200\t%s/tag/%s' "$base" "$fixture_tag"
     exit 0
 fi
-base="$base/download/v0.2.0/"
+base="$base/download/$fixture_tag/"
 [[ "$url" = "$base"* && "${url#"$base"}" != */* ]]
 while [ "$#" -gt 1 ]; do
     if [ "$1" = --output ]; then
@@ -151,7 +152,7 @@ cat ./install.sh | HOME="$root/piped-home" PATH="$root/mockbin:$root/piped-home/
 [ "$("$root/piped-home/.soulsteads/bin/agent-computer" --version)" = "agent-computer 0.2.0" ]
 cmp -- "$root/legacy-sentinel" "$root/piped-home/.local/bin/agent-computer"
 [ "$(PATH="$root/piped-home/.local/bin:$PATH" agent-computer --version)" = "legacy-path-sentinel" ]
-# New default mode does not overwrite or replace an identical file's inode.
+# Verified default mode preserves identical bytes and never executes unknown incumbent files.
 identity() {
     if stat -c %i "$1" >/dev/null 2>&1; then stat -c %i "$1"; else stat -f %i "$1"; fi
 }
@@ -163,8 +164,47 @@ printf 'unrelated executable\n' > "$installed"
 if HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh; then exit 1; fi
 [ "$(cat "$installed")" = 'unrelated executable' ]
 [ "$(identity "$installed")" = "$old_inode" ]
+printf '#!/bin/sh\ntouch "$HOME/incumbent-executed"\n' > "$installed"
+if HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh; then exit 1; fi
+[ ! -e "$root/piped-home/incumbent-executed" ]
 HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh --replace
 [ "$("$installed" --version)" = 'agent-computer 0.2.0' ]
+
+# The synthetic v0.2.0 is not in the legacy official hash table. Its exact
+# receipt from verified transport must admit upgrading to a different release.
+tag=v0.3.0
+make_release 0.3.0
+chmod 0755 "$root/payload/agent-computer"
+bash packaging/package-release.sh "$tag" "$root/payload/agent-computer" "$root/payload/LICENSE" "$root/new-pinned"
+new_asset="agent-computer-$tag-$target.tar.gz"
+cp -- "$root/new-pinned/$new_asset.sha256" "$root/new-pinned/SHA256SUMS"
+for name in agent-computer-$tag-{x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-apple-darwin,aarch64-apple-darwin}.tar.gz agent-computer_0.3.0-1_{amd64,arm64}.deb provenance.json; do
+    [ "$name" = "$new_asset" ] || printf '%064d  %s\n' 0 "$name" >> "$root/new-pinned/SHA256SUMS"
+done
+mkdir -p "$root/piped-home/.soulsteads/computer"
+printf 'existing workspace\n' > "$root/piped-home/.soulsteads/computer/upgrade-sentinel"
+old_hash=$(hash "$installed")
+receipt="$root/piped-home/.soulsteads/bin/.agent-computer-verified-${old_hash%% *}"
+[ -f "$receipt" ] && [ ! -L "$receipt" ]
+chmod 644 "$receipt"
+if HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/new-pinned" FIXTURE_TAG=v0.3.0 bash ./install.sh; then exit 1; fi
+[ "$(hash "$installed")" = "$old_hash" ]
+chmod 600 "$receipt"
+custom="$root/custom bin"
+mkdir -m 700 "$custom"
+cp -- "$installed" "$custom/agent-computer"
+if HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/new-pinned" FIXTURE_TAG=v0.3.0 bash ./install.sh --bin-dir "$custom"; then exit 1; fi
+[ "$(hash "$custom/agent-computer")" = "$old_hash" ]
+HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/new-pinned" FIXTURE_TAG=v0.3.0 bash ./install.sh
+[ "$("$installed" --version)" = 'agent-computer 0.3.0' ]
+new_inode=$(identity "$installed")
+HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/new-pinned" FIXTURE_TAG=v0.3.0 bash ./install.sh
+[ "$(identity "$installed")" = "$new_inode" ]
+[ "$(cat "$root/piped-home/.soulsteads/computer/upgrade-sentinel")" = 'existing workspace' ]
+HOME="$root/piped-home" PATH="$root/mockbin:$PATH" PINNED_FIXTURE="$root/pinned" bash ./install.sh --version v0.2.0
+[ "$("$installed" --version)" = 'agent-computer 0.2.0' ]
+tag=v0.2.0
+make_release 0.2.0
 
 # The public release contract admits seven exact entries and never falls back.
 cp "$root/pinned/SHA256SUMS" "$root/online-sums"
