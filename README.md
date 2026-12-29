@@ -69,7 +69,7 @@ Install the published CLI without cloning the repository:
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-computer/main/install.sh | bash
 ```
 
-The installer selects the latest stable release, checks the selected archive against the release manifest and installs to `~/.soulsteads/bin`. To upgrade an existing CLI, append `-s -- --replace` after `bash`; to select an exact version, append `-s -- --version v0.3.0`. See [release verification and Homebrew](packaging/README.md#homebrew) for alternatives and offline use.
+The installer selects the latest stable release, checks the selected archive against the release manifest and installs to `~/.soulsteads/bin`. Run the same installer to update an already verified CLI at that location; it leaves existing workspaces and running sessions alone. To select or stay on an exact version, append `-s -- --version v0.3.0`. If an existing file cannot be verified as a Computer release, use `-s -- --replace` only after deciding to replace it. See [release verification and Homebrew](packaging/README.md#homebrew) for alternatives and offline use.
 
 <a name="try-the-lifecycle-from-source"></a>
 

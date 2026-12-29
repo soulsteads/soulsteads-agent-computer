@@ -77,6 +77,8 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-compute
 
 Der Installer wählt die neueste stabile Version, prüft das ausgewählte Archiv anhand des Release-Manifests und installiert nach `~/.soulsteads/bin`. Alternativen und Offline-Nutzung findest du unter [Release-Prüfung und Homebrew](packaging/README.md#homebrew).
 
+Führen Sie denselben Installer erneut aus, um eine verifizierte CLI am Standardpfad zu aktualisieren. Arbeitsbereiche und laufende Sitzungen bleiben erhalten. Mit `-s -- --version v0.3.0` nach `bash` wählen Sie eine bestimmte Version. Verwenden Sie `-s -- --replace` nur, wenn Sie eine nicht verifizierbare vorhandene Datei bewusst ersetzen möchten.
+
 <a name="try-the-lifecycle-from-source"></a>
 
 <a id="create-your-persistent-workspace"></a>
