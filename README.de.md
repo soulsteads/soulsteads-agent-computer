@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [Bahasa Indonesia](README.id.md) · [Русский](README.ru.md) · [Français](README.fr.md)
 
-<!-- English source: README.md at 6b183cbd950b662df1cec78a8162532ff918fc00 (blob 4c8fbe5d6aa5a4406e2903341e5ffddb621ad16b). -->
+<!-- English source: README.md at 6b183cbd950b (blob 4c8fbe5d6aa5). -->
 
 Diese Übersetzung dient als Lesehilfe; die englische README ist maßgeblich. Dokumentation und Benutzeroberfläche können auf Englisch vorliegen.
 

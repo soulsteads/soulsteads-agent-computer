@@ -6,8 +6,8 @@ remote access, provisioning, or a new product mode.
 
 ## Current authority and boundaries
 
-At the v0.2.0 tag (`15484ef3a8f7f6e208339c03a30ae6483129a990`) and the
-main source surveyed at `5c5348ffaea31322fbd73ba95551edbf547e93dd`, the
+At the v0.2.0 tag (`15484ef3a8f7`) and the
+main source surveyed at `5c5348ffaea3`, the
 source and Cargo manifest/lockfile are identical. Current behavior is an
 operator-local CLI with explicitly assigned workspace capabilities, not a
 tenant service.
