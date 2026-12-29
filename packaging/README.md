@@ -29,7 +29,10 @@ Verify the exact installed path before using PATH, which may still select an old
 "$HOME/.soulsteads/bin/agent-computer" --version
 ```
 
-To install an exact published version, use the same Bash entry point ending in `| bash -s -- --version v0.2.0`. Use `| bash -s -- --source` to build the official main revision locally (Git, Python 3 for source verification, and the supported Rust toolchain/native build prerequisites are required). Both install only the CLI, not the Linux engine.
+From a checkout, run `bash install.sh --version v0.2.0` to select that release or
+`bash install.sh --source` to build official main. Source builds require Git,
+Python 3, the supported Rust toolchain and native build prerequisites.
+Both install only the CLI, not the Linux engine.
 
 To try a published prerelease, use its exact tag with `--version`. If builds for other platforms are still pending, the installer needs `jq` to verify GitHub release metadata and install only the available, verified archive for your host. The default remains the latest stable release.
 
