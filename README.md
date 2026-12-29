@@ -15,6 +15,8 @@ Agent Computer gives compatible agents a persistent Linux workspace for inputs, 
 
 **[Install the CLI](#install-the-cli) · [Before you start](#before-you-start) · [Create a workspace](#create-your-persistent-workspace) · [See the browser viewer](#see-the-browser-handoff) · [Guides](#guides)**
 
+[Build and test the container image](docs/container-image.md)
+
 ## See the browser handoff
 
 **The viewer is an experimental Podman feature.** [Check sandboxed Chromium in your workspace](docs/workspace-guide.md#work-with-a-browser-inside-the-computer) before trying it. Chromium failed to start in our stock rootless Podman and Docker tests. We have yet to verify a live handoff with a container browser.
