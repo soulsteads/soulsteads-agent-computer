@@ -583,8 +583,14 @@ impl Browser {
                 if node_desc["node"]["nodeName"].as_str() == Some("BUTTON")
                     && let Some(button_id) = node_desc["node"]["attributes"]
                         .as_array()
-                        .and_then(|attrs| attrs.chunks_exact(2).find(|pair| pair[0] == "id"))
-                        .and_then(|pair| pair[1].as_str())
+                        .and_then(|attrs| {
+                            attrs
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
+                                .find(|[name, _]| name == "id")
+                        })
+                        .and_then(|[_, value]| value.as_str())
                         .filter(|id| crate::browser_targets::safe_button_id(id))
                 {
                     candidate.button_id = Some(button_id.to_owned());

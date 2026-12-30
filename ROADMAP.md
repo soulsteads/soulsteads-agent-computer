@@ -33,7 +33,7 @@ Agent Computer must work with its own CLI and a generic MCP client without any o
 
 ## How agents use it
 
-- **[MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools):** the typed tool interface. Start with local stdio and a single operator-bound computer. Proposed tools: `computer_status`, `computer_start`, `guest_run`, `guest_job_status`, `guest_job_cancel`, and `artifact_list`. Keep enrollment, destructive lifecycle actions, and policy changes out of the agent tool list. Import and export use explicit grants and named artifacts, not arbitrary paths on the host.
+- **[MCP](docs/workspace-guide.md#use-it-from-an-mcp-client)** connects an agent over local stdio to an operator-selected workspace. Use the guide for the current tools and grants. Keep enrollment, destructive lifecycle actions and policy changes under operator control.
 - **[Agent Skill](https://agentskills.io/specification):** a portable `SKILL.md` explaining how to pick up existing work, check job status before retrying, export results, and escalate when blocked. Use MCP where configured; shell-enabled clients can use the CLI with the same server-side grants. A skill is guidance, not a permission grant.
 - **One implementation:** the CLI and MCP adapter call the same service. Bind authority to the authenticated principal and its enrolled machine, not a model-supplied identity, hostname, or path. Return structured job IDs, state, results, and artifact references. Output and file contents are untrusted data, not instructions or permissions.
 
@@ -59,7 +59,8 @@ Agent Computer must work with its own CLI and a generic MCP client without any o
 
 ## Milestone 4: Make it operable
 
-- [ ] Ship one versioned release of the Rust executable with published checksums. Provide a first-party [Homebrew formula](https://docs.brew.sh/Formula-Cookbook.html) and a single root-level `install.sh` on GitHub. Both install the same release binaries. The Bash path needs no Homebrew, Cargo, Python, or repository clone. Only publish copy-paste commands after the tap and release assets exist and pass a clean install.
+- [x] Ship [native archives and Debian packages](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.3.0) with checksums and a [root installer](install.sh).
+- [ ] Qualify the [Homebrew formula](packaging/README.md) against the same release binaries on each supported platform.
 - [ ] Qualify native Linux first and Apple Silicon macOS separately. On macOS, [Podman uses a Linux VM](https://docs.podman.io/en/latest/markdown/podman-machine.1.html) to host containers; this is one runtime machine, not a VM per agent. A successful `brew install` is not proof that workspace creation or desktop viewing works there. Test against an operator-configured Podman machine before advertising Mac workspace support.
 - [ ] Both paths run the same Rust prerequisite and setup checks. For a supported Linux host, make starting in the foreground straightforward and allow explicit installation of a per-user service. Show readiness, local connection details, and any credential only through an appropriate private first-run flow. No sudo, automatic privilege changes, or silent container runtime or Podman machine setup. Test fresh install, rerun without replacing the workspace or credentials, upgrade, and an unsupported-mode diagnostic. Target under five minutes on a supported host with prerequisites already in place; publish measured time rather than promising it.
 - [ ] Qualify backup and restore without starting jobs, version upgrades, storage limits, safe shutdown, and explicit deletion. Report the last successful operation and artifact IDs without recording secrets or full guest contents by default.
@@ -99,5 +100,3 @@ separate from Linux KVM.
 ## Demo that defines done
 
 Give two agents separate computers. Agent A turns a sample CSV into a report and verifies it in the guest browser. End its conversation, stop the container, and restart the service. A new agent session retrieves the exact report from the same computer without re-running the job. Agent B cannot see or open A's report. The operator can watch, take over, and hand control back. Publish the fixture, expected artifact, and test instructions with the demo.
-
-**First implementation PR:** a Rust prerequisite check for rootless Podman or Docker and a disposable container lifecycle test. Success means provision, start, inspect, stop, and start again without losing the workspace volume. No MCP or desktop scaffolding is needed to prove this slice.
