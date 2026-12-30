@@ -20,7 +20,7 @@ Use this guide to create one computer that your agent can return to across conve
 ## Install a released CLI
 
 The [versioned root installer](../install.sh) accepts an exact tag or a local release bundle.
-[Agent Computer v0.2.0](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.2.0)
+[Agent Computer v0.3.0](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.3.0)
 provides native Linux and macOS archives and Linux Debian packages. Follow the
 [packaging guide](../packaging/README.md) to choose and verify your download or
 use Homebrew. Running a workspace requires a Linux host with a supported
@@ -156,9 +156,9 @@ on a supported host. The reviewed viewer currently requires a compatible
 Podman workspace. Container browser diagnostics make no changes to host
 or runtime policy.
 
-Rootless Docker keeps `/tmp` read-only in these workspaces. This source
-build directs Chromium's temporary files, including its socket directory,
-to the container's private `/dev/shm`. The published v0.2.0 CLI lacks this
+Rootless Docker keeps `/tmp` read-only in these workspaces. Version 0.3.0
+directs Chromium's temporary files, including its socket directory,
+to the container's private `/dev/shm`. The older v0.2.0 CLI lacks this
 change. Stopping the workspace clears these temporary files and preserves
 the named profile on the volume. A namespace sandbox failure still prevents
 browser use on the affected host and runtime.
@@ -227,7 +227,7 @@ not included in this first slice.
 
 This example requires `browser target-demo` and
 `--allow-reviewed-browser-activation` in `agent-computer --help`.
-The published v0.2.0 CLI supports [manual handoff](#watch-or-take-over-from-your-browser)
+The older v0.2.0 CLI supports [manual handoff](#watch-or-take-over-from-your-browser)
 and omits the reviewed controls.
 
 Create a sample report and a private host policy in a new directory. Use a
@@ -297,7 +297,7 @@ Use those controls as well if the page requires a trusted pointer or keyboard ev
 ### Set viewer and decision timing
 
 The timing and storage examples below require `settings` commands in
-`agent-computer --help`. The published v0.2.0 CLI omits these commands.
+`agent-computer --help`. The older v0.2.0 CLI omits these commands.
 
 ```bash
 agent-computer settings init "$HOME/computer-target-demo/preferences.json"

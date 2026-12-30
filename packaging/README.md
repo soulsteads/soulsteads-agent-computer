@@ -4,14 +4,14 @@ Agent Computer ships a native CLI. A Linux host with rootless Podman or Docker i
 
 **Choose your install method:** [Bash](#bash) for a native CLI, [Debian](#debian) for a Linux package, or [Homebrew](#homebrew) to generate a tested local formula. Start with the [workspace guide](../docs/workspace-guide.md) after installation. Release maintainers should use the separate [maintainer checks](#maintainer-checks).
 
-Download the assets for your host and `SHA256SUMS` from the [same release](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.2.0).
+Download the assets for your host and `SHA256SUMS` from the [same release](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.3.0).
 
 | Host | Native archive | Debian package |
 | --- | --- | --- |
-| Linux x86-64 | `agent-computer-v0.2.0-x86_64-unknown-linux-gnu.tar.gz` | `agent-computer_0.2.0-1_amd64.deb` |
-| Linux ARM64 | `agent-computer-v0.2.0-aarch64-unknown-linux-gnu.tar.gz` | `agent-computer_0.2.0-1_arm64.deb` |
-| Intel Mac | `agent-computer-v0.2.0-x86_64-apple-darwin.tar.gz` | |
-| Apple Silicon | `agent-computer-v0.2.0-aarch64-apple-darwin.tar.gz` | |
+| Linux x86-64 | `agent-computer-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` | `agent-computer_0.3.0-1_amd64.deb` |
+| Linux ARM64 | `agent-computer-v0.3.0-aarch64-unknown-linux-gnu.tar.gz` | `agent-computer_0.3.0-1_arm64.deb` |
+| Intel Mac | `agent-computer-v0.3.0-x86_64-apple-darwin.tar.gz` | |
+| Apple Silicon | `agent-computer-v0.3.0-aarch64-apple-darwin.tar.gz` | |
 
 Linux qualification uses Ubuntu 24.04. Check the Debian runtime requirements with `dpkg-deb -f FILE.deb Depends`. The Mac builds run on macOS 15 and have no Apple Developer ID signing or notarization. Your Mac’s security policy may prevent running downloaded binaries.
 
@@ -29,7 +29,7 @@ Verify the exact installed path before using PATH, which may still select an old
 "$HOME/.soulsteads/bin/agent-computer" --version
 ```
 
-From a checkout, run `bash install.sh --version v0.2.0` to select that release or
+From a checkout, run `bash install.sh --version v0.3.0` to select that release or
 `bash install.sh --source` to build official main. Source builds require Git,
 Python 3, the supported Rust toolchain and native build prerequisites.
 Both install only the CLI, not the Linux engine.
@@ -39,7 +39,7 @@ To try a published prerelease, use its exact tag with `--version`. If builds for
 From the repository, use a previously downloaded archive and manifest with an absolute path. Choose a separate destination to test before upgrading.
 
 ```bash
-bash install.sh --version v0.2.0 --release-dir "$PWD/dist" --bin-dir "$PWD/test-bin"
+bash install.sh --version v0.3.0 --release-dir "$PWD/dist" --bin-dir "$PWD/test-bin"
 ./test-bin/agent-computer --version
 ./test-bin/agent-computer --help
 ```
@@ -53,7 +53,7 @@ For private GitHub downloads, `--github-cli` uses an already authenticated GitHu
 After downloading the package and manifest, verify the exact file before installing it. On ARM64, replace `amd64` with `arm64`.
 
 ```bash
-package=agent-computer_0.2.0-1_amd64.deb
+package=agent-computer_0.3.0-1_amd64.deb
 grep -F "  $package" SHA256SUMS | sha256sum -c - && sudo apt install "./$package"
 ```
 
@@ -62,7 +62,7 @@ grep -F "  $package" SHA256SUMS | sha256sum -c - && sudo apt install "./$package
 Generate a local formula from all four verified archive entries. The formula downloads the correct public asset for your OS and processor. The shared Soulsteads tap maintains its own release pins.
 
 ```bash
-bash packaging/render-formula.sh v0.2.0 dist/SHA256SUMS > agent-computer.rb
+bash packaging/render-formula.sh v0.3.0 dist/SHA256SUMS > agent-computer.rb
 ```
 
 Test a generated formula in a local tap with `brew install` and `brew test` before updating a public tap. See [the lifecycle guide](../docs/workspace-guide.md#create-your-persistent-workspace) for Linux engine setup.
