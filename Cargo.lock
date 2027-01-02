@@ -1529,7 +1529,7 @@ dependencies = [
 
 [[package]]
 name = "soulsteads-agent-computer"
-version = "0.3.0"
+version = "0.4.0-pre"
 dependencies = [
  "axum",
  "clap",
