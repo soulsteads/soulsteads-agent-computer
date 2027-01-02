@@ -127,21 +127,31 @@ impl Runtime {
         Ok(out.lines().any(|line| line == name))
     }
 
+    fn doctor_info(self, format: &str) -> Result<String> {
+        self.checked(&["info", "--format", format]).map_err(|error| {
+            let hint = match self {
+                Self::Podman => "Check that Podman is installed and configured for rootless use, then retry agent-computer doctor. For an existing rootless Docker installation, run agent-computer --runtime docker doctor.",
+                Self::Docker => "Check the Docker CLI and your per-user rootless Docker service, then retry agent-computer --runtime docker doctor.",
+            };
+            format!("{error}\n{hint}")
+        })
+    }
+
     pub(super) fn doctor(self) -> Result<()> {
         if !cfg!(target_os = "linux") {
             return Err("this preview runs container workspaces on Linux only".into());
         }
         match self {
             Self::Podman => {
-                if self.checked(&["info", "--format", "{{.Host.Security.Rootless}}"])? != "true" {
+                if self.doctor_info("{{.Host.Security.Rootless}}")? != "true" {
                     return Err("refusing to use Podman without rootless mode".into());
                 }
-                if self.checked(&["info", "--format", "{{.Host.CgroupsVersion}}"])? != "v2" {
+                if self.doctor_info("{{.Host.CgroupsVersion}}")? != "v2" {
                     return Err("rootless cgroup v2 is required for the workspace limits".into());
                 }
             }
             Self::Docker => {
-                let data = self.checked(&["info", "--format", "{{json .SecurityOptions}}"])?;
+                let data = self.doctor_info("{{json .SecurityOptions}}")?;
                 let options: Vec<String> = serde_json::from_str(&data)
                     .map_err(|_| "could not verify Docker rootless mode")?;
                 if !options
@@ -150,9 +160,7 @@ impl Runtime {
                 {
                     return Err("refusing to use Docker without a local rootless daemon".into());
                 }
-                if self.checked(&["info", "--format", "{{.CgroupVersion}}/{{.CgroupDriver}}"])?
-                    != "2/systemd"
-                {
+                if self.doctor_info("{{.CgroupVersion}}/{{.CgroupDriver}}")? != "2/systemd" {
                     return Err(
                         "Docker requires cgroup v2 and an active systemd cgroup driver".into(),
                     );
