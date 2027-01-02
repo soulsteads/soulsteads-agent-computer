@@ -5,7 +5,7 @@ usage() { printf 'Usage: %s vX.Y.Z SHA256SUMS\n' "${0##*/}" >&2; exit 2; }
 [ "$#" -eq 2 ] || usage
 tag=$1
 sums=$2
-[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] && [ -f "$sums" ] || usage
+[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-pre)?$ ]] && [ -f "$sums" ] || usage
 fail() { printf 'render-formula: %s\n' "$*" >&2; exit 1; }
 hash_for() {
     local asset=$1 line='' answer=''

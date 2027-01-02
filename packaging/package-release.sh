@@ -5,7 +5,7 @@ usage() { printf 'Usage: %s vX.Y.Z BINARY LICENSE OUTPUT_DIR\n' "${0##*/}" >&2; 
 fail() { printf 'package-release: %s\n' "$*" >&2; exit 1; }
 [ "$#" -eq 4 ] || usage
 tag=$1 binary=$2 license=$3 out=$4
-[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || usage
+[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-pre)?$ ]] || usage
 case "$(uname -s):$(uname -m)" in
     Linux:x86_64) target=x86_64-unknown-linux-gnu ;;
     Linux:aarch64|Linux:arm64) target=aarch64-unknown-linux-gnu ;;

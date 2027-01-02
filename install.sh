@@ -27,8 +27,9 @@ resolve_tag() {
   IFS=$'\t' read -r code effective <<< "$response"
   [[ $code == 200 && $effective == "$base/releases/tag/"* ]] || die 'Unexpected published release location.'
   tag=${effective#"$base/releases/tag/"}
-  [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ${#tag} -le 40 \
+  [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-pre)?$ && ${#tag} -le 40 \
     && $response == "$code"$'\t'"$base/releases/tag/$tag" ]] || die 'Expected a concrete numeric release tag.'
+  [[ -n $version || $tag != *-pre ]] || die 'Prereleases require an explicit --version.'
   [[ -z $version || $version == "$tag" ]] || die 'Published tag differs from the requested version.'
 }
 
@@ -501,8 +502,8 @@ USAGE
         esac
     done
     if [ -n "$version" ]; then
-        [[ "$version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ${#version} -le 40 ]] ||
-            die "supply an exact release tag with --version vX.Y.Z"
+        [[ "$version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-pre)?$ && ${#version} -le 40 ]] ||
+            die "supply an exact release tag with --version vX.Y.Z or vX.Y.Z-pre"
     fi
     if [ "$source" = 1 ]; then
         [ -z "$version" ] && [ -z "$release_dir" ] && [ "$via_gh" = false ] || die "--source cannot be combined with a release selection"

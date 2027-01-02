@@ -106,6 +106,7 @@ jobs:
             SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
             deb=$(python3 -B packaging/package-deb.py "$binary" "$dist")
             test "$deb" = "$dist/agent-computer_${version}-1_${ARCH}.deb"
+            test "$(dpkg-deb -f "$deb" Version)" = "${version/-/\~}-1"
             test "$(dpkg-deb -f "$deb" Architecture)" = "$ARCH"
             sudo apt-get install -y --no-install-recommends "$deb"
             cmp "$binary" /usr/bin/agent-computer

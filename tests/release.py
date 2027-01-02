@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline release manifest controls. Real binaries run in the native workflow."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,9 @@ class ReleaseChecks(unittest.TestCase):
         })
         env.start()
         self.addCleanup(env.stop)
+        self.prepare_matrix()
+
+    def prepare_matrix(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.matrix = Path(root.name) / "matrix"
@@ -41,6 +45,29 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.collect(self.matrix, self.output)
         self.assertFalse(self.output.exists())
+
+    def test_published_channels(self):
+        for version in ["0.4.0", "0.4.0-pre"]:
+            with patch.object(release, "TAG", "v" + version), patch.object(release, "VERSION", version):
+                self.prepare_matrix()
+                self.check_channel(release.TAG, version.endswith("-pre"))
+
+    def check_channel(self, tag, candidate):
+        release.collect(self.matrix, self.output)
+        assets = [{"name": p.name, "size": p.stat().st_size, "state": "uploaded",
+                   "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()}
+                  for p in self.output.iterdir()]
+        sums = (self.output / "SHA256SUMS").read_bytes()
+        with patch.dict(os.environ, RELEASE_TAG=tag, RELEASE_ID="12", GITHUB_REPOSITORY="test/example"):
+            for draft, pre in [(False, candidate), (True, candidate), (False, not candidate)]:
+                data = {"tag_name": tag, "id": 12, "draft": draft, "prerelease": pre, "assets": assets}
+                refs = "1" * 40 + "\trefs/tags/" + tag + "\n"
+                with patch.object(release.subprocess, "check_output", side_effect=[json.dumps(data), refs, sums]):
+                    if draft or pre != candidate:
+                        with self.assertRaisesRegex(ValueError, "tag channel"):
+                            release.verify_published()
+                    else:
+                        release.verify_published()
 
     def test_collect_exactly_once(self):
         release.collect(self.matrix, self.output)
