@@ -60,7 +60,7 @@ def main(binary, output):
         for file in ("NOTICE", "THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES.sha256"):
             shutil.copyfile(PROJECT / file, docs / file)
         (control / "control").write_text(
-            f"Package: agent-computer\nVersion: {version}-1\nArchitecture: {arch}\n"
+            f"Package: agent-computer\nVersion: {version.replace('-', '~', 1)}-1\nArchitecture: {arch}\n"
             f"Depends: {depends}\nSection: utils\nPriority: optional\n"
             "Maintainer: Soulsteads <soulsteads@gmail.com>\n"
             "Homepage: https://github.com/soulsteads/soulsteads-agent-computer\n"

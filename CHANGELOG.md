@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0-pre
+
+Improve rootless Podman checks and explain how to recover when the container engine is unavailable. Exercise workspace and viewer grants and package upgrades.
+
 ## 0.3.0
 
 Changes since [`v0.2.0`](https://github.com/soulsteads/soulsteads-agent-computer/releases/tag/v0.2.0).

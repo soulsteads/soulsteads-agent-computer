@@ -118,8 +118,8 @@ def verify_published():
         ["gh", "api", f"repos/{repo}/releases/{rid}"], timeout=30
     ))
     if (str(release["id"]) != rid or release["tag_name"] != TAG
-            or release["draft"] or release["prerelease"]):
-        raise ValueError("Expected a published stable release")
+            or release["draft"] or release["prerelease"] is not TAG.endswith("-pre")):
+        raise ValueError("Expected a published release matching the tag channel")
     ref = "refs/tags/" + TAG
     listing = subprocess.check_output(
         ["git", "ls-remote", f"https://github.com/{repo}.git", ref, ref + "^{}"],
